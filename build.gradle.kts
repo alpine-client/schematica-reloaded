@@ -87,7 +87,8 @@ val prepareOsl = tasks.register<Sync>("prepareOsl") {
     into(layout.buildDirectory.dir("osl"))
 }
 
-configureLoader("ornithe", runJava = JavaVersion.VERSION_1_8) {
+// The mod only needs Java 8, but other Ornithe mods might need Java 25
+configureLoader("ornithe", runJava = JavaVersion.VERSION_25) {
     fabric {
         loader(libs.versions.fabric.loader.get())
         accessWidener(widener)
@@ -100,8 +101,17 @@ configureLoader("ornithe", runJava = JavaVersion.VERSION_1_8) {
     // Part of the pre-run task, because that's the only one IntelliJ's run configurations execute
     runs.preLaunch("client", prepareOsl.name)
     runs.config("client") {
-        jvmArgs("-Dfabric.addMods=${layout.buildDirectory.dir("osl").get().asFile}")
+        jvmArgs(
+            "-Dfabric.addMods=${layout.buildDirectory.dir("osl").get().asFile}",
+            // LWJGL and Netty use these, which newer Java versions warn about
+            "--enable-native-access=ALL-UNNAMED",
+            "--sun-misc-unsafe-memory-access=allow",
+        )
     }
+}
+
+tasks.named<Jar>("remapOrnitheDevJar") {
+    manifest.attributes("Calamus-Generation" to CALAMUS_GENERATION.toString())
 }
 
 configurations["ornitheCompileOnly"].extendsFrom(oslCompile)

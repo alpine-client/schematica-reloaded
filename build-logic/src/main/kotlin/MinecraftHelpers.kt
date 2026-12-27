@@ -16,6 +16,8 @@ import java.io.File
 import java.nio.file.Path
 import java.util.Properties
 
+const val CALAMUS_GENERATION = 2
+
 // Stonecutter names every version project after its Minecraft version
 val Project.minecraftVersion: String get() = name
 
@@ -33,10 +35,15 @@ fun Project.configureMinecraft(configure: MinecraftConfig.() -> Unit = {}) {
     unimined.minecraft(main) {
         version(minecraftVersion)
         mappings {
-            ornitheGenVersion = 2
+            ornitheGenVersion = CALAMUS_GENERATION
             calamus()
             searge()
             mcp("stable", versionProperty("mcpVersion"))
+            stubs("searge", "mcp") {
+                c("net/minecraft/client/renderer/WorldRenderer", "net/minecraft/client/renderer/WorldRenderer") {
+                    m("func_178965_a;()V", "clear")
+                }
+            }
         }
         // combineWith(main) replays this block on the loader source sets
         if (sourceSet == main) {
