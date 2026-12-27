@@ -1,5 +1,6 @@
 package com.github.lunatrius.schematica.client.gui.control;
 
+import com.github.lunatrius.core.client.gui.GuiGlyphButton;
 import com.github.lunatrius.core.client.gui.GuiScreenBase;
 import com.github.lunatrius.schematica.Schematica;
 import com.github.lunatrius.schematica.client.util.BlockList;
@@ -17,13 +18,11 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ChatComponentText;
-import net.minecraftforge.fml.client.config.GuiUnicodeGlyphButton;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.io.IOUtils;
 
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Formatter;
 import java.util.List;
@@ -33,7 +32,7 @@ public class GuiSchematicMaterials extends GuiScreenBase {
 
     private final EnumProperty<ItemStackSortType> sortTypeProp = Configuration.general.sortType;
 
-    private GuiUnicodeGlyphButton btnSort = null;
+    private GuiGlyphButton btnSort = null;
     private GuiButton btnDump = null;
     private GuiButton btnDone = null;
 
@@ -55,7 +54,7 @@ public class GuiSchematicMaterials extends GuiScreenBase {
         int id = 0;
 
         final ItemStackSortType sortType = this.sortTypeProp.getValue();
-        this.btnSort = new GuiUnicodeGlyphButton(++id, this.width / 2 - 154, this.height - 30, 100, 20, " " + I18n.format(Names.Gui.Control.SORT_PREFIX + sortType.label), sortType.glyph, 2.0f);
+        this.btnSort = new GuiGlyphButton(++id, this.width / 2 - 154, this.height - 30, 100, 20, " " + I18n.format(Names.Gui.Control.SORT_PREFIX + sortType.label), sortType.glyph, 2.0f);
         this.buttonList.add(this.btnSort);
 
         this.btnDump = new GuiButton(++id, this.width / 2 - 50, this.height - 30, 100, 20, I18n.format(Names.Gui.Control.DUMP));
@@ -68,7 +67,7 @@ public class GuiSchematicMaterials extends GuiScreenBase {
     }
 
     @Override
-    public void handleMouseInput() throws IOException {
+    public void handleMouseInput() {
         super.handleMouseInput();
         this.guiSchematicMaterialsSlot.handleMouseInput();
     }

@@ -10,14 +10,11 @@ import net.minecraft.client.renderer.chunk.RenderChunk;
 import net.minecraft.client.renderer.chunk.SetVisibility;
 import net.minecraft.util.BlockPos;
 import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 
-@SideOnly(Side.CLIENT)
 @ParametersAreNonnullByDefault
-public class SchematicRenderChunkVbo extends RenderChunk {
+public class SchematicRenderChunkVbo extends RenderChunk implements SchematicRenderChunk {
     public SchematicRenderChunkVbo(final World world, final RenderGlobal renderGlobal, final BlockPos pos, final int index) {
         super(world, renderGlobal, pos, index);
     }
@@ -50,7 +47,7 @@ public class SchematicRenderChunkVbo extends RenderChunk {
     }
 
     @Override
-    protected RegionRenderCache createRegionRenderCache(final World world, final BlockPos from, final BlockPos to, final int subtract) {
+    public RegionRenderCache createRegionRenderCache(final World world, final BlockPos from, final BlockPos to, final int subtract) {
         return new SchematicRenderCache(world, from, to, subtract);
     }
 }

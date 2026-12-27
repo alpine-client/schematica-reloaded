@@ -168,7 +168,6 @@ public class MBlockPos extends BlockPos {
         return new MBlockPos(this.y * vec.getZ() - this.z * vec.getY(), this.z * vec.getX() - this.x * vec.getZ(), this.x * vec.getY() - this.y * vec.getX());
     }
 
-    @Override
     public BlockPos getImmutable() {
         return new BlockPos(this);
     }

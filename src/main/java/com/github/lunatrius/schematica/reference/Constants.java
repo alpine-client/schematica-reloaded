@@ -24,6 +24,11 @@ public final class Constants {
         }
     }
 
+    public static final class NBT {
+        /** The type id of {@link net.minecraft.nbt.NBTTagCompound} */
+        public static final int TAG_COMPOUND = 10;
+    }
+
     public static final class Network {
         public static final int TIMEOUT = 15 * 20;
         public static final int RETRIES = 5;

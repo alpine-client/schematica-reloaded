@@ -12,8 +12,8 @@ import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.ChatComponentTranslation;
-import net.minecraftforge.fml.common.registry.FMLControlledNamespacedRegistry;
-import net.minecraftforge.fml.common.registry.GameData;
+import net.minecraft.util.RegistryNamespaced;
+import net.minecraft.util.ResourceLocation;
 
 import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
@@ -22,7 +22,7 @@ import java.util.List;
 
 @ParametersAreNonnullByDefault
 public class CommandSchematicaReplace extends CommandSchematicaBase {
-    private static final FMLControlledNamespacedRegistry<Block> BLOCK_REGISTRY = GameData.getBlockRegistry();
+    private static final RegistryNamespaced<ResourceLocation, Block> BLOCK_REGISTRY = Block.blockRegistry;
 
     @Override
     public String getCommandName() {

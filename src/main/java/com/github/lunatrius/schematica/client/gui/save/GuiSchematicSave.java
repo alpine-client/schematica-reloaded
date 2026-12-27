@@ -15,7 +15,6 @@ import net.minecraft.client.resources.I18n;
 import net.minecraft.util.BlockPos;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.Iterator;
 
 public class GuiSchematicSave extends GuiScreenBase {
@@ -186,7 +185,7 @@ public class GuiSchematicSave extends GuiScreenBase {
     }
 
     @Override
-    protected void keyTyped(final char character, final int code) throws IOException {
+    protected void keyTyped(final char character, final int code) {
         super.keyTyped(character, code);
         this.filename = this.tfFilename.getText();
     }

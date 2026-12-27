@@ -5,6 +5,7 @@ import com.github.lunatrius.core.util.math.BlockPosHelper;
 import com.github.lunatrius.core.util.math.MBlockPos;
 import com.github.lunatrius.schematica.block.state.BlockStateHelper;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
+import com.github.lunatrius.schematica.platform.Platform;
 import com.github.lunatrius.schematica.reference.Reference;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockDoor;
@@ -55,7 +56,7 @@ public class BlockList {
             ItemStack stack = null;
 
             try {
-                stack = block.getPickBlock(rtr, world, pos, player);
+                stack = Platform.get().getPickBlock(blockState, rtr, world, pos, player);
             } catch (final Exception e) {
                 Reference.logger.warn("Could not get the pick block for: {}", blockState, e);
             }

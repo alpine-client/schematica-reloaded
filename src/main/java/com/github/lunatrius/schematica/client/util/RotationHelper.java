@@ -8,10 +8,10 @@ import com.github.lunatrius.schematica.client.world.SchematicWorld;
 import com.github.lunatrius.schematica.reference.Reference;
 import com.github.lunatrius.schematica.world.storage.Schematic;
 import net.minecraft.block.Block;
-import net.minecraft.block.BlockRailBase;
 import net.minecraft.block.BlockLever;
 import net.minecraft.block.BlockLog;
 import net.minecraft.block.BlockQuartz;
+import net.minecraft.block.BlockRailBase;
 import net.minecraft.block.properties.IProperty;
 import net.minecraft.block.properties.PropertyDirection;
 import net.minecraft.block.properties.PropertyEnum;
@@ -19,21 +19,21 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.RegistryNamespaced;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.Vec3i;
-import net.minecraftforge.fml.common.registry.FMLControlledNamespacedRegistry;
-import net.minecraftforge.fml.common.registry.GameData;
 
 import java.util.List;
 
 public class RotationHelper {
     public static final RotationHelper INSTANCE = new RotationHelper();
 
-    private static final FMLControlledNamespacedRegistry<Block> BLOCK_REGISTRY = GameData.getBlockRegistry();
-    private static final EnumFacing[][] FACINGS = new EnumFacing[EnumFacing.VALUES.length][];
+    private static final RegistryNamespaced<ResourceLocation, Block> BLOCK_REGISTRY = Block.blockRegistry;
+    private static final EnumFacing[][] FACINGS = new EnumFacing[EnumFacing.values().length][];
     private static final EnumFacing.Axis[][] AXISES = new EnumFacing.Axis[EnumFacing.Axis.values().length][];
     private static final BlockLog.EnumAxis[][] AXISES_LOG = new BlockLog.EnumAxis[EnumFacing.Axis.values().length][];
     private static final BlockQuartz.EnumType[][] AXISES_QUARTZ = new BlockQuartz.EnumType[EnumFacing.Axis.values().length][];
-    private static final BlockRailBase.EnumRailDirection[][] RAIL_SHAPES = new BlockRailBase.EnumRailDirection[EnumFacing.VALUES.length][];
+    private static final BlockRailBase.EnumRailDirection[][] RAIL_SHAPES = new BlockRailBase.EnumRailDirection[EnumFacing.values().length][];
 
     public boolean rotate(final SchematicWorld world, final EnumFacing axis, final boolean forced) {
         if (world == null) {

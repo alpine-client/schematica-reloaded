@@ -1,16 +1,14 @@
 package com.github.lunatrius.schematica.handler;
 
 import com.github.lunatrius.schematica.api.ISchematic;
-import com.github.lunatrius.schematica.network.PacketHandler;
 import com.github.lunatrius.schematica.network.message.MessageDownloadBegin;
 import com.github.lunatrius.schematica.network.message.MessageDownloadChunk;
 import com.github.lunatrius.schematica.network.message.MessageDownloadEnd;
 import com.github.lunatrius.schematica.network.transfer.SchematicTransfer;
+import com.github.lunatrius.schematica.platform.Platform;
 import com.github.lunatrius.schematica.reference.Constants;
 import com.github.lunatrius.schematica.reference.Reference;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.gameevent.TickEvent;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -24,12 +22,7 @@ public class DownloadHandler {
 
     private DownloadHandler() {}
 
-    @SubscribeEvent
-    public void onServerTick(final TickEvent.ServerTickEvent event) {
-        if (event.phase == TickEvent.Phase.START) {
-            return;
-        }
-
+    public void onServerTick() {
         processQueue();
     }
 
@@ -73,7 +66,7 @@ public class DownloadHandler {
         transfer.setState(SchematicTransfer.State.BEGIN);
 
         final MessageDownloadBegin message = new MessageDownloadBegin(transfer.schematic);
-        PacketHandler.INSTANCE.sendTo(message, player);
+        Platform.get().sendTo(message, player);
     }
 
     private void sendChunk(final EntityPlayerMP player, final SchematicTransfer transfer) {
@@ -81,11 +74,11 @@ public class DownloadHandler {
 
         Reference.logger.trace("Sending chunk {},{},{}", transfer.baseX, transfer.baseY, transfer.baseZ);
         final MessageDownloadChunk message = new MessageDownloadChunk(transfer.schematic, transfer.baseX, transfer.baseY, transfer.baseZ);
-        PacketHandler.INSTANCE.sendTo(message, player);
+        Platform.get().sendTo(message, player);
     }
 
     private void sendEnd(final EntityPlayerMP player, final SchematicTransfer transfer) {
         final MessageDownloadEnd message = new MessageDownloadEnd(transfer.name);
-        PacketHandler.INSTANCE.sendTo(message, player);
+        Platform.get().sendTo(message, player);
     }
 }

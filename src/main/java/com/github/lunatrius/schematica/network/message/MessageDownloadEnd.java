@@ -4,17 +4,14 @@ import com.github.lunatrius.schematica.Schematica;
 import com.github.lunatrius.schematica.handler.DownloadHandler;
 import com.github.lunatrius.schematica.reference.Names;
 import com.github.lunatrius.schematica.world.schematic.SchematicFormat;
-import io.netty.buffer.ByteBuf;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.PacketBuffer;
 import net.minecraft.util.ChatComponentTranslation;
-import net.minecraftforge.fml.common.network.ByteBufUtils;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 
 import java.io.File;
+import java.io.IOException;
 
-public class MessageDownloadEnd implements IMessage, IMessageHandler<MessageDownloadEnd, IMessage> {
+public class MessageDownloadEnd implements ClientboundMessage {
     public String name;
 
     public MessageDownloadEnd() {
@@ -25,22 +22,22 @@ public class MessageDownloadEnd implements IMessage, IMessageHandler<MessageDown
     }
 
     @Override
-    public void fromBytes(final ByteBuf buf) {
-        this.name = ByteBufUtils.readUTF8String(buf);
+    public void read(final PacketBuffer buf) throws IOException {
+        this.name = buf.readStringFromBuffer(Short.MAX_VALUE);
     }
 
     @Override
-    public void toBytes(final ByteBuf buf) {
-        ByteBufUtils.writeUTF8String(buf, this.name);
+    public void write(final PacketBuffer buf) {
+        buf.writeString(this.name);
     }
 
     @Override
-    public IMessage onMessage(final MessageDownloadEnd message, final MessageContext ctx) {
+    public ServerboundMessage handle() {
         final File directory = Schematica.proxy.getPlayerSchematicDirectory(null, true);
-        final boolean success = SchematicFormat.writeToFile(directory, message.name, null, DownloadHandler.INSTANCE.schematic);
+        final boolean success = SchematicFormat.writeToFile(directory, this.name, null, DownloadHandler.INSTANCE.schematic);
 
         if (success) {
-            Minecraft.getMinecraft().thePlayer.addChatMessage(new ChatComponentTranslation(Names.Command.Download.Message.DOWNLOAD_SUCCEEDED, message.name));
+            Minecraft.getMinecraft().thePlayer.addChatMessage(new ChatComponentTranslation(Names.Command.Download.Message.DOWNLOAD_SUCCEEDED, this.name));
         }
 
         DownloadHandler.INSTANCE.schematic = null;

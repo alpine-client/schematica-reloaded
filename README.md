@@ -35,6 +35,10 @@ This is achieved by adding many of the same features and improvements while stil
 Requires JDK 25 to run Gradle. The Java 8 and 21 toolchains used to run and compile the mod are downloaded if missing.
 
 ```bash
-./gradlew build               # jar ends up in versions/<minecraft>/build/libs/
-./gradlew :1.8.9:runClient    # launch a development client
+./gradlew build                     # jars end up in versions/<minecraft>/build/libs/
+./gradlew :1.8.9:forgeRunClient     # launch a development client with Forge
 ```
+
+The jars ending in `-dev` are not meant for playing. The development clients use `run/<loader>` as their game directory.
+
+The Forge client starts offline by default. To log in with [DevAuth](https://github.com/DJtheRedstoner/DevAuth), pass the name of an account from its config: `-Pdevauth.account=main`

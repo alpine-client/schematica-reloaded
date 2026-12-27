@@ -11,7 +11,6 @@ import net.minecraft.client.gui.GuiLabel;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.util.EnumChatFormatting;
-import net.minecraftforge.fml.client.config.GuiUtils;
 
 import java.util.List;
 
@@ -77,7 +76,7 @@ public final class GuiSwapSlots extends GuiScreenBase {
                         "",
                         EnumChatFormatting.YELLOW + "Default value: " + EnumChatFormatting.ITALIC + this.property.getDefaultValue()[id]
                 );
-                GuiUtils.drawHoveringText(hoverLines, mouseX, mouseY, this.width, this.height, HOVER_OVERLAY_WIDTH, this.fontRendererObj);
+                drawWrappedHoveringText(hoverLines, mouseX, mouseY, HOVER_OVERLAY_WIDTH);
             }
         }
     }

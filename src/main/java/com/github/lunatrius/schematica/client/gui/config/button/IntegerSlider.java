@@ -8,9 +8,21 @@ import com.github.lunatrius.schematica.config.property.IntegerProperty;
  */
 public final class IntegerSlider extends PropertySlider<IntegerProperty> {
     public IntegerSlider(final IntegerProperty property, final int id, final int xPos, final int yPos, final int width, final int height) {
-        super(property, id, xPos, yPos, width, height, "", property.getSuffix(), property.getMinimumValue(), property.getMaximumValue(), property.getValue(), false, true, slider -> {
-            property.setValue(slider.getValueInt());
-        });
-        this.precision = 0;
+        super(property, id, xPos, yPos, width, height, property.getMinimumValue(), property.getMaximumValue(), property.getValue());
+        updateDisplayString();
+    }
+
+    private int getValue() {
+        return (int) Math.round(getSliderValue());
+    }
+
+    @Override
+    protected void writeProperty() {
+        this.property.setValue(getValue());
+    }
+
+    @Override
+    protected String formatValue() {
+        return getValue() + this.property.getSuffix();
     }
 }

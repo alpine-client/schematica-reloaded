@@ -17,6 +17,7 @@ import com.github.lunatrius.schematica.client.renderer.shader.ShaderProgram;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
 import com.github.lunatrius.schematica.config.Configuration;
 import com.github.lunatrius.schematica.handler.client.EspHandler;
+import com.github.lunatrius.schematica.platform.Platform;
 import com.github.lunatrius.schematica.proxy.ClientProxy;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
@@ -40,10 +41,6 @@ import net.minecraft.profiler.Profiler;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.*;
 import net.minecraft.world.World;
-import net.minecraftforge.client.event.RenderWorldLastEvent;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.util.vector.Vector3f;
@@ -57,7 +54,6 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Set;
 
-@SideOnly(Side.CLIENT)
 @ParametersAreNonnullByDefault
 public class RenderSchematic extends RenderGlobal {
     public static final RenderSchematic INSTANCE = new RenderSchematic(Minecraft.getMinecraft());
@@ -220,19 +216,18 @@ public class RenderSchematic extends RenderGlobal {
         }
     }
 
-    @SubscribeEvent
-    public void onRenderWorldLast(final RenderWorldLastEvent event) {
+    public void onRenderWorldLast(final float partialTicks) {
         final EntityPlayerSP player = this.mc.thePlayer;
         if (player != null) {
             this.profiler.startSection("schematica");
-            ClientProxy.setPlayerData(player, event.partialTicks);
+            ClientProxy.setPlayerData(player, partialTicks);
             final SchematicWorld schematic = ClientProxy.schematic;
             final boolean isRenderingSchematic = schematic != null && schematic.isRendering;
 
             this.profiler.startSection("schematic");
             if (isRenderingSchematic) {
                 GlStateManager.pushMatrix();
-                renderSchematic(schematic, event.partialTicks);
+                renderSchematic(schematic, partialTicks);
                 GlStateManager.popMatrix();
             }
 
@@ -471,13 +466,13 @@ public class RenderSchematic extends RenderGlobal {
         this.profiler.endStartSection("blockentities");
         RenderHelper.enableStandardItemLighting();
 
-        TileEntityRendererDispatcher.instance.preDrawBatch();
+        Platform.get().beginTileEntityBatch();
         for (final ContainerLocalRenderInformation renderInfo : this.renderInfos) {
             for (final TileEntity tileEntity : renderInfo.renderChunk.getCompiledChunk().getTileEntities()) {
-                final AxisAlignedBB renderBB = tileEntity.getRenderBoundingBox();
+                final AxisAlignedBB renderBB = Platform.get().getRenderBoundingBox(tileEntity);
 
                 this.countTileEntitiesTotal++;
-                if (!tileEntity.shouldRenderInPass(entityPass) || !camera.isBoundingBoxInFrustum(renderBB)) {
+                if (!Platform.get().shouldRenderInPass(tileEntity, entityPass) || !camera.isBoundingBoxInFrustum(renderBB)) {
                     continue;
                 }
 
@@ -489,7 +484,7 @@ public class RenderSchematic extends RenderGlobal {
                 this.countTileEntitiesRendered++;
             }
         }
-        TileEntityRendererDispatcher.instance.drawBatch(entityPass);
+        Platform.get().endTileEntityBatch(entityPass);
 
         this.mc.entityRenderer.disableLightmap();
         this.profiler.endSection();
@@ -629,7 +624,7 @@ public class RenderSchematic extends RenderGlobal {
                 final EnumFacing facing = renderInfo.facing;
                 this.renderInfos.add(renderInfo);
 
-                for (final EnumFacing side : EnumFacing.VALUES) {
+                for (final EnumFacing side : EnumFacing.values()) {
                     final RenderChunk neighborRenderChunk = getNeighborRenderChunk(posEye, renderChunk, side);
                     final RenderOverlay neighborRenderOverlay = getNeighborRenderOverlay(posEye, renderChunk, side);
 
@@ -926,7 +921,6 @@ public class RenderSchematic extends RenderGlobal {
     @Override
     public void updateTileEntities(final Collection<TileEntity> tileEntitiesToRemove, final Collection<TileEntity> tileEntitiesToAdd) {}
 
-    @SideOnly(Side.CLIENT)
     class ContainerLocalRenderInformation {
         final RenderChunk renderChunk;
         final RenderOverlay renderOverlay;

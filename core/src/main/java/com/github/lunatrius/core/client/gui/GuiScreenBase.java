@@ -3,16 +3,16 @@ package com.github.lunatrius.core.client.gui;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
+import net.minecraft.client.renderer.GlStateManager;
 import org.lwjgl.input.Keyboard;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
 public class GuiScreenBase extends GuiScreen {
     protected final GuiScreen parentScreen;
 
-    protected List<GuiTextField> textFields = new ArrayList<GuiTextField>();
+    protected List<GuiTextField> textFields = new ArrayList<>();
 
     public GuiScreenBase() {
         this(null);
@@ -30,7 +30,7 @@ public class GuiScreenBase extends GuiScreen {
     }
 
     @Override
-    protected void mouseClicked(final int mouseX, final int mouseY, final int mouseButton) throws IOException {
+    protected void mouseClicked(final int mouseX, final int mouseY, final int mouseButton) {
         for (final GuiButton button : this.buttonList) {
             if (button instanceof GuiNumericField) {
                 final GuiNumericField numericField = (GuiNumericField) button;
@@ -46,7 +46,7 @@ public class GuiScreenBase extends GuiScreen {
     }
 
     @Override
-    protected void keyTyped(final char character, final int code) throws IOException {
+    protected void keyTyped(final char character, final int code) {
         if (code == Keyboard.KEY_ESCAPE) {
             this.mc.displayGuiScreen(this.parentScreen);
             return;
@@ -68,6 +68,21 @@ public class GuiScreenBase extends GuiScreen {
         }
 
         super.keyTyped(character, code);
+    }
+
+    protected void drawWrappedHoveringText(final List<String> lines, final int mouseX, final int mouseY, final int maxWidth) {
+        final List<String> wrapped = new ArrayList<>();
+        for (final String line : lines) {
+            if (line.isEmpty()) {
+                wrapped.add(line);
+            } else {
+                wrapped.addAll(this.fontRendererObj.listFormattedStringToWidth(line, maxWidth));
+            }
+        }
+
+        drawHoveringText(wrapped, mouseX, mouseY);
+        // drawHoveringText leaves this enabled, which would darken what's drawn next
+        GlStateManager.disableLighting();
     }
 
     @Override

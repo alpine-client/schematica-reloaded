@@ -8,17 +8,16 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.RegistryNamespaced;
 import net.minecraft.util.ResourceLocation;
-import net.minecraftforge.fml.common.registry.FMLControlledNamespacedRegistry;
-import net.minecraftforge.fml.common.registry.GameData;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 
 public final class SchematicUtil {
-    private static final FMLControlledNamespacedRegistry<Block> BLOCK_REGISTRY = GameData.getBlockRegistry();
-    private static final FMLControlledNamespacedRegistry<Item> ITEM_REGISTRY = GameData.getItemRegistry();
+    private static final RegistryNamespaced<ResourceLocation, Block> BLOCK_REGISTRY = Block.blockRegistry;
+    private static final RegistryNamespaced<ResourceLocation, Item> ITEM_REGISTRY = Item.itemRegistry;
 
     public static NBTTagCompound readTagCompoundFromFile(final File file) throws IOException {
         try {
@@ -65,7 +64,7 @@ public final class SchematicUtil {
         ItemStack icon = Schematic.DEFAULT_ICON.copy();
 
         if (tagCompound != null && tagCompound.hasKey(Names.NBT.ICON)) {
-            icon.deserializeNBT(tagCompound.getCompoundTag(Names.NBT.ICON));
+            icon.readFromNBT(tagCompound.getCompoundTag(Names.NBT.ICON));
 
             if (icon.getItem() == null) {
                 icon = Schematic.DEFAULT_ICON.copy();

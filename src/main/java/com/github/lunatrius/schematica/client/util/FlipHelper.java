@@ -16,16 +16,16 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.RegistryNamespaced;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.Vec3i;
-import net.minecraftforge.fml.common.registry.FMLControlledNamespacedRegistry;
-import net.minecraftforge.fml.common.registry.GameData;
 
 import java.util.List;
 
 public class FlipHelper {
     public static final FlipHelper INSTANCE = new FlipHelper();
 
-    private static final FMLControlledNamespacedRegistry<Block> BLOCK_REGISTRY = GameData.getBlockRegistry();
+    private static final RegistryNamespaced<ResourceLocation, Block> BLOCK_REGISTRY = Block.blockRegistry;
 
     public boolean flip(final SchematicWorld world, final EnumFacing axis, final boolean forced) {
         if (world == null) {

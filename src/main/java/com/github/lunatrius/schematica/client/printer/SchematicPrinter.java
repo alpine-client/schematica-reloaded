@@ -10,6 +10,7 @@ import com.github.lunatrius.schematica.client.printer.registry.PlacementRegistry
 import com.github.lunatrius.schematica.client.util.BlockStateToItemStack;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
 import com.github.lunatrius.schematica.config.Configuration;
+import com.github.lunatrius.schematica.platform.Platform;
 import com.github.lunatrius.schematica.proxy.ClientProxy;
 import com.github.lunatrius.schematica.reference.Constants;
 import com.github.lunatrius.schematica.reference.Reference;
@@ -29,9 +30,6 @@ import net.minecraft.util.EnumFacing;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
-import net.minecraftforge.event.ForgeEventFactory;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.fluids.BlockFluidBase;
 
 import java.util.*;
 
@@ -240,7 +238,7 @@ public class SchematicPrinter {
             return false;
         }
 
-        if (!realBlock.isReplaceable(world, realPos)) {
+        if (!Platform.get().isReplaceable(world, realPos, realBlock)) {
             return false;
         }
 
@@ -269,25 +267,25 @@ public class SchematicPrinter {
             return false;
         }
 
-        if (block.isAir(world, offset)) {
+        if (Platform.get().isAir(world, offset, block)) {
             return false;
         }
 
-        if (block instanceof BlockFluidBase) {
+        if (Platform.get().isModdedFluid(block)) {
             return false;
         }
 
-        return !block.isReplaceable(world, offset);
+        return !Platform.get().isReplaceable(world, offset, block);
     }
 
     private List<EnumFacing> getSolidSides(final World world, final BlockPos pos) {
         if (!Configuration.printer.placeAdjacent.getValue()) {
-            return Arrays.asList(EnumFacing.VALUES);
+            return Arrays.asList(EnumFacing.values());
         }
 
         final List<EnumFacing> list = new ArrayList<EnumFacing>();
 
-        for (final EnumFacing side : EnumFacing.VALUES) {
+        for (final EnumFacing side : EnumFacing.values()) {
             if (isSolid(world, pos, side)) {
                 list.add(side);
             }
@@ -369,7 +367,7 @@ public class SchematicPrinter {
     }
 
     private boolean placeBlock(final WorldClient world, final EntityPlayerSP player, final ItemStack itemStack, final BlockPos pos, final EnumFacing side, final Vec3 hitVec) {
-        if (ForgeEventFactory.onPlayerInteract(player, PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK, world, pos, side, hitVec).isCanceled()) {
+        if (!Platform.get().canRightClickBlock(player, world, pos, side, hitVec)) {
             return false;
         }
 

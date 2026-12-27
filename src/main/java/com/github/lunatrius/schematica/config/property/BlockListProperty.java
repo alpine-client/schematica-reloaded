@@ -5,9 +5,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.block.Block;
+import net.minecraft.util.RegistryNamespaced;
 import net.minecraft.util.ResourceLocation;
-import net.minecraftforge.fml.common.registry.FMLControlledNamespacedRegistry;
-import net.minecraftforge.fml.common.registry.GameData;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,7 +16,7 @@ import java.util.List;
  * Created on 02/10/2024
  */
 public final class BlockListProperty extends Property<List<Block>> {
-    private static final FMLControlledNamespacedRegistry<Block> BLOCK_REGISTRY = GameData.getBlockRegistry();
+    private static final RegistryNamespaced<ResourceLocation, Block> BLOCK_REGISTRY = Block.blockRegistry;
 
     public BlockListProperty(final String key, final List<Block> defaultValue) {
         super(key, defaultValue);
@@ -27,7 +26,7 @@ public final class BlockListProperty extends Property<List<Block>> {
     public JsonElement serialize() {
         final JsonArray arr = new JsonArray();
         for (final Block block : this.getValue()) {
-            arr.add(new JsonPrimitive(block.getRegistryName()));
+            arr.add(new JsonPrimitive(String.valueOf(BLOCK_REGISTRY.getNameForObject(block))));
         }
         return arr;
     }

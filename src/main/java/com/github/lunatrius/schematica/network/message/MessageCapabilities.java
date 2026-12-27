@@ -3,12 +3,11 @@ package com.github.lunatrius.schematica.network.message;
 import com.github.lunatrius.schematica.Schematica;
 import com.github.lunatrius.schematica.client.printer.SchematicPrinter;
 import com.github.lunatrius.schematica.reference.Reference;
-import io.netty.buffer.ByteBuf;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
+import net.minecraft.network.PacketBuffer;
 
-public class MessageCapabilities implements IMessage, IMessageHandler<MessageCapabilities, IMessage> {
+import java.io.IOException;
+
+public class MessageCapabilities implements ClientboundMessage {
     public boolean isPrinterEnabled;
     public boolean isSaveEnabled;
     public boolean isLoadEnabled;
@@ -24,26 +23,26 @@ public class MessageCapabilities implements IMessage, IMessageHandler<MessageCap
     }
 
     @Override
-    public void fromBytes(final ByteBuf buf) {
+    public void read(final PacketBuffer buf) throws IOException {
         this.isPrinterEnabled = buf.readBoolean();
         this.isSaveEnabled = buf.readBoolean();
         this.isLoadEnabled = buf.readBoolean();
     }
 
     @Override
-    public void toBytes(final ByteBuf buf) {
+    public void write(final PacketBuffer buf) {
         buf.writeBoolean(this.isPrinterEnabled);
         buf.writeBoolean(this.isSaveEnabled);
         buf.writeBoolean(this.isLoadEnabled);
     }
 
     @Override
-    public IMessage onMessage(final MessageCapabilities message, final MessageContext ctx) {
-        SchematicPrinter.INSTANCE.setEnabled(message.isPrinterEnabled);
-        Schematica.proxy.isSaveEnabled = message.isSaveEnabled;
-        Schematica.proxy.isLoadEnabled = message.isLoadEnabled;
+    public ServerboundMessage handle() {
+        SchematicPrinter.INSTANCE.setEnabled(this.isPrinterEnabled);
+        Schematica.proxy.isSaveEnabled = this.isSaveEnabled;
+        Schematica.proxy.isLoadEnabled = this.isLoadEnabled;
 
-        Reference.logger.info("Server capabilities{printer={}, save={}, load={}}", message.isPrinterEnabled, message.isSaveEnabled, message.isLoadEnabled);
+        Reference.logger.info("Server capabilities{printer={}, save={}, load={}}", this.isPrinterEnabled, this.isSaveEnabled, this.isLoadEnabled);
 
         return null;
     }

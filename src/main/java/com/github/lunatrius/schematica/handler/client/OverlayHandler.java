@@ -11,28 +11,22 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.MovingObjectPosition;
-import net.minecraftforge.client.event.RenderGameOverlayEvent;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.registry.FMLControlledNamespacedRegistry;
-import net.minecraftforge.fml.common.registry.GameData;
+import net.minecraft.util.RegistryNamespaced;
+import net.minecraft.util.ResourceLocation;
 
-import java.util.ArrayList;
+import java.util.List;
 
 public class OverlayHandler {
-    private static final FMLControlledNamespacedRegistry<Block> BLOCK_REGISTRY = GameData.getBlockRegistry();
+    private static final RegistryNamespaced<ResourceLocation, Block> BLOCK_REGISTRY = Block.blockRegistry;
     private final Minecraft minecraft = Minecraft.getMinecraft();
 
     private static final String SCHEMATICA_PREFIX = "[" + EnumChatFormatting.GOLD + "Schematica" + EnumChatFormatting.RESET + "] ";
     private static final String SCHEMATICA_SUFFIX = " [" + EnumChatFormatting.GOLD + "S" + EnumChatFormatting.RESET + "]";
 
-    @SubscribeEvent
-    public void onText(final RenderGameOverlayEvent.Text event) {
+    public void onDebugText(final List<String> left, final List<String> right) {
         if (this.minecraft.gameSettings.showDebugInfo && Configuration.debug.showDebugInfo.getValue()) {
             final SchematicWorld schematic = ClientProxy.schematic;
             if (schematic != null && schematic.isRendering) {
-                final ArrayList<String> left = event.left;
-                final ArrayList<String> right = event.right;
-
                 left.add("");
                 left.add(SCHEMATICA_PREFIX + schematic.getDebugDimensions());
                 left.add(SCHEMATICA_PREFIX + RenderSchematic.INSTANCE.getDebugInfoTileEntities());

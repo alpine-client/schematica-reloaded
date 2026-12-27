@@ -138,7 +138,7 @@ public class RenderOverlay extends RenderChunk {
                 }
 
                 if (types[secX][secY][secZ] != null) {
-                    EspHandler.INSTANCE.add(mcPos.getImmutable(), types[secX][secY][secZ]);
+                    EspHandler.INSTANCE.add(new BlockPos(mcPos), types[secX][secY][secZ]);
                 }
             }
 

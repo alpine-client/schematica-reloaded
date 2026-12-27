@@ -10,9 +10,6 @@ import com.github.lunatrius.schematica.reference.Reference;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.multiplayer.WorldClient;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.gameevent.TickEvent;
-import net.minecraftforge.fml.common.network.FMLNetworkEvent;
 
 public class TickHandler {
     public static final TickHandler INSTANCE = new TickHandler();
@@ -23,16 +20,7 @@ public class TickHandler {
 
     private TickHandler() {}
 
-    @SubscribeEvent
-    public void onClientConnect(final FMLNetworkEvent.ClientConnectedToServerEvent event) {
-        /* TODO: is this still needed?
-        Reference.logger.info("Scheduling client settings reset.");
-        ClientProxy.isPendingReset = true;
-        */
-    }
-
-    @SubscribeEvent
-    public void onClientDisconnect(final FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
+    public void onClientDisconnect() {
         SchematicPersistenceManager.resetState();
         if (!Configuration.general.persistSchematic.getValue()) {
             Reference.logger.info("Scheduling client settings reset.");
@@ -40,9 +28,8 @@ public class TickHandler {
         }
     }
 
-    @SubscribeEvent
-    public void onClientTick(final TickEvent.ClientTickEvent event) {
-        if (this.minecraft.isGamePaused() || event.phase != TickEvent.Phase.END) {
+    public void onClientTick() {
+        if (this.minecraft.isGamePaused()) {
             return;
         }
 

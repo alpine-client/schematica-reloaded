@@ -11,8 +11,6 @@ import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.Vec3;
-import net.minecraftforge.client.event.RenderWorldLastEvent;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import org.lwjgl.opengl.GL11;
 
 import java.util.*;
@@ -28,8 +26,7 @@ public final class EspHandler {
     private final Minecraft mc = Minecraft.getMinecraft();
     private final Map<BlockPos, RenderOverlay.BlockType> tracedBlocks = new ConcurrentHashMap<>();
 
-    @SubscribeEvent
-    public void onRenderWorld(final RenderWorldLastEvent event) {
+    public void onRenderWorld(final float partialTicks) {
         if (Configuration.rendering.esp.getValue() && !this.tracedBlocks.isEmpty()) {
             final boolean wasBlend = GL11.glGetBoolean(GL11.GL_BLEND);
             final boolean wasLineSmooth = GL11.glGetBoolean(GL11.GL_LINE_SMOOTH);
@@ -44,7 +41,7 @@ public final class EspHandler {
             final int limit = Configuration.rendering.espLimit.getValue();
 
             for (Map.Entry<BlockPos, RenderOverlay.BlockType> entry : this.tracedBlocks.entrySet()) {
-                this.drawTracer(entry.getKey(), entry.getValue(), event.partialTicks);
+                this.drawTracer(entry.getKey(), entry.getValue(), partialTicks);
                 if (++amount >= limit) {
                     break;
                 }

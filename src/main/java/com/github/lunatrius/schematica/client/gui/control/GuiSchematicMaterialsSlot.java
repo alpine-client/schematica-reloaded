@@ -45,7 +45,7 @@ class GuiSchematicMaterialsSlot extends GuiSlot {
     protected void drawBackground() {
     }
 
-    @Override
+    // Overrides a method Forge adds to GuiSlot. Other loaders keep the vanilla dirt background
     protected void drawContainerBackground(final Tessellator tessellator) {
     }
 
@@ -63,7 +63,7 @@ class GuiSchematicMaterialsSlot extends GuiSlot {
         final String amount = wrappedItemStack.getFormattedAmount();
         final String amountMissing = wrappedItemStack.getFormattedAmountMissing(strMaterialAvailable, strMaterialMissing);
 
-        GuiHelper.drawItemStackWithSlot(this.minecraft.renderEngine, itemStack, x, y);
+        GuiHelper.drawItemStackWithSlot(this.minecraft.getTextureManager(), itemStack, x, y);
 
         this.guiSchematicMaterials.drawString(this.minecraft.fontRendererObj, itemName, x + 24, y + 6, 0xFFFFFF);
         this.guiSchematicMaterials.drawString(this.minecraft.fontRendererObj, amount, x + 215 - this.minecraft.fontRendererObj.getStringWidth(amount), y + 1, 0xFFFFFF);

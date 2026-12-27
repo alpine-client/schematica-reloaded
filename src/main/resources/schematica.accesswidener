@@ -1,0 +1,14 @@
+accessWidener v2 named
+
+accessible field net/minecraft/client/renderer/chunk/ChunkRenderDispatcher queueChunkUploads Ljava/util/Queue;
+accessible method net/minecraft/client/renderer/chunk/ChunkRenderDispatcher uploadVertexBuffer (Lnet/minecraft/client/renderer/WorldRenderer;Lnet/minecraft/client/renderer/vertex/VertexBuffer;)V
+accessible method net/minecraft/client/renderer/chunk/ChunkRenderDispatcher uploadDisplayList (Lnet/minecraft/client/renderer/WorldRenderer;ILnet/minecraft/client/renderer/chunk/RenderChunk;)V
+
+accessible field net/minecraft/client/renderer/chunk/RenderChunk world Lnet/minecraft/world/World;
+accessible method net/minecraft/client/renderer/chunk/RenderChunk preRenderBlocks (Lnet/minecraft/client/renderer/WorldRenderer;Lnet/minecraft/util/BlockPos;)V
+extendable method net/minecraft/client/renderer/chunk/RenderChunk preRenderBlocks (Lnet/minecraft/client/renderer/WorldRenderer;Lnet/minecraft/util/BlockPos;)V
+accessible method net/minecraft/client/renderer/chunk/RenderChunk postRenderBlocks (Lnet/minecraft/util/EnumWorldBlockLayer;FFFLnet/minecraft/client/renderer/WorldRenderer;Lnet/minecraft/client/renderer/chunk/CompiledChunk;)V
+
+accessible method net/minecraft/client/renderer/ViewFrustum getRenderChunk (Lnet/minecraft/util/BlockPos;)Lnet/minecraft/client/renderer/chunk/RenderChunk;
+
+accessible method net/minecraft/nbt/NBTTagCompound writeEntry (Ljava/lang/String;Lnet/minecraft/nbt/NBTBase;Ljava/io/DataOutput;)V

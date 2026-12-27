@@ -6,8 +6,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.gameevent.TickEvent;
 
 public class RenderTickHandler {
     public static final RenderTickHandler INSTANCE = new RenderTickHandler();
@@ -16,8 +14,7 @@ public class RenderTickHandler {
 
     private RenderTickHandler() {}
 
-    @SubscribeEvent
-    public void onRenderTick(final TickEvent.RenderTickEvent event) {
+    public void onRenderTick() {
         final SchematicWorld schematic = ClientProxy.schematic;
 
         ClientProxy.objectMouseOver = schematic != null ? rayTrace(schematic, 1.0f) : null;

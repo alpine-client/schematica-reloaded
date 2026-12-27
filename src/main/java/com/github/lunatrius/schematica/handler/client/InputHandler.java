@@ -8,6 +8,7 @@ import com.github.lunatrius.schematica.client.renderer.RenderSchematic;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
 import com.github.lunatrius.schematica.client.world.SchematicWorld.LayerMode;
 import com.github.lunatrius.schematica.config.Configuration;
+import com.github.lunatrius.schematica.platform.Platform;
 import com.github.lunatrius.schematica.proxy.ClientProxy;
 import com.github.lunatrius.schematica.reference.Names;
 import net.minecraft.client.Minecraft;
@@ -16,9 +17,6 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.util.*;
-import net.minecraftforge.common.ForgeHooks;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.gameevent.InputEvent;
 import org.lwjgl.input.Keyboard;
 
 public class InputHandler {
@@ -50,8 +48,7 @@ public class InputHandler {
 
     private InputHandler() {}
 
-    @SubscribeEvent
-    public void onKeyInput(final InputEvent event) {
+    public void onInput() {
         if (this.minecraft.currentScreen == null) {
             final SchematicWorld schematic = ClientProxy.schematic;
 
@@ -154,7 +151,7 @@ public class InputHandler {
         // Minecraft.func_147112_ai
         if (objectMouseOver != null && objectMouseOver.typeOfHit != MovingObjectPosition.MovingObjectType.MISS) {
             final EntityPlayerSP player = this.minecraft.thePlayer;
-            if (ForgeHooks.onPickBlock(objectMouseOver, player, schematic)) {
+            if (Platform.get().pickBlock(objectMouseOver, player, schematic)) {
                 if (player.capabilities.isCreativeMode) {
                     // 9 needs to be changed back to 10 if targeting a version with offhand
                     final int slot = player.inventoryContainer.inventorySlots.size() - 9 + player.inventory.currentItem;

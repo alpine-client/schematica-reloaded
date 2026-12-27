@@ -7,8 +7,6 @@ import com.github.lunatrius.schematica.world.schematic.SchematicFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.util.ChatComponentTranslation;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.gameevent.TickEvent;
 
 import java.util.ArrayDeque;
 import java.util.Queue;
@@ -20,12 +18,7 @@ public class QueueTickHandler {
 
     private QueueTickHandler() {}
 
-    @SubscribeEvent
-    public void onClientTick(final TickEvent.ClientTickEvent event) {
-        if (event.phase == TickEvent.Phase.START) {
-            return;
-        }
-
+    public void onClientTick() {
         // TODO: find a better way... maybe?
         try {
             final EntityPlayerSP player = Minecraft.getMinecraft().thePlayer;
@@ -37,12 +30,7 @@ public class QueueTickHandler {
         }
     }
 
-    @SubscribeEvent
-    public void onServerTick(final TickEvent.ServerTickEvent event) {
-        if (event.phase == TickEvent.Phase.START) {
-            return;
-        }
-
+    public void onServerTick() {
         processQueue();
     }
 

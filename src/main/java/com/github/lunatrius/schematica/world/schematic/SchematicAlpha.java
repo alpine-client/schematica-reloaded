@@ -2,8 +2,9 @@ package com.github.lunatrius.schematica.world.schematic;
 
 import com.github.lunatrius.core.util.math.MBlockPos;
 import com.github.lunatrius.schematica.api.ISchematic;
-import com.github.lunatrius.schematica.api.event.PreSchematicSaveEvent;
 import com.github.lunatrius.schematica.nbt.NBTHelper;
+import com.github.lunatrius.schematica.platform.Platform;
+import com.github.lunatrius.schematica.reference.Constants;
 import com.github.lunatrius.schematica.reference.Names;
 import com.github.lunatrius.schematica.reference.Reference;
 import com.github.lunatrius.schematica.world.storage.Schematic;
@@ -16,11 +17,8 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.BlockPos;
+import net.minecraft.util.RegistryNamespaced;
 import net.minecraft.util.ResourceLocation;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.common.util.Constants;
-import net.minecraftforge.fml.common.registry.FMLControlledNamespacedRegistry;
-import net.minecraftforge.fml.common.registry.GameData;
 
 import java.util.HashMap;
 import java.util.List;
@@ -28,7 +26,7 @@ import java.util.Map;
 import java.util.Set;
 
 public class SchematicAlpha extends SchematicFormat {
-    private static final FMLControlledNamespacedRegistry<Block> BLOCK_REGISTRY = GameData.getBlockRegistry();
+    private static final RegistryNamespaced<ResourceLocation, Block> BLOCK_REGISTRY = Block.blockRegistry;
 
     @Override
     public ISchematic readFromNBT(final NBTTagCompound tagCompound) {
@@ -190,8 +188,7 @@ public class SchematicAlpha extends SchematicFormat {
             }
         }
 
-        final PreSchematicSaveEvent event = new PreSchematicSaveEvent(schematic, mappings);
-        MinecraftForge.EVENT_BUS.post(event);
+        final NBTTagCompound extendedMetadata = Platform.get().preSchematicSave(schematic, mappings);
 
         final NBTTagCompound nbtMapping = new NBTTagCompound();
         for (final Map.Entry<String, Short> entry : mappings.entrySet()) {
@@ -207,7 +204,7 @@ public class SchematicAlpha extends SchematicFormat {
         tagCompound.setTag(Names.NBT.ENTITIES, entityList);
         tagCompound.setTag(Names.NBT.TILE_ENTITIES, tileEntitiesList);
         tagCompound.setTag(Names.NBT.MAPPING_SCHEMATICA, nbtMapping);
-        final NBTTagCompound extendedMetadata = event.extendedMetadata;
+
         if (!extendedMetadata.hasNoTags()) {
             tagCompound.setTag(Names.NBT.EXTENDED_METADATA, extendedMetadata);
         }

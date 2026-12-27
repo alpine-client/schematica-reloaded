@@ -1,5 +1,6 @@
 package com.github.lunatrius.schematica.client.gui.control;
 
+import com.github.lunatrius.core.client.gui.GuiGlyphButton;
 import com.github.lunatrius.core.client.gui.GuiNumericField;
 import com.github.lunatrius.core.client.gui.GuiScreenBase;
 import com.github.lunatrius.schematica.Schematica;
@@ -17,9 +18,7 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.EnumFacing;
-import net.minecraftforge.fml.client.config.GuiUnicodeGlyphButton;
 
-import java.io.IOException;
 
 public class GuiSchematicControl extends GuiScreenBase {
     private final SchematicWorld schematic;
@@ -39,9 +38,9 @@ public class GuiSchematicControl extends GuiScreenBase {
     private GuiButton btnHide = null;
     private GuiButton btnMove = null;
     private GuiButton btnFlipDirection = null;
-    private GuiButton btnFlip = null;
+    private GuiGlyphButton btnFlip = null;
     private GuiButton btnRotateDirection = null;
-    private GuiButton btnRotate = null;
+    private GuiGlyphButton btnRotate = null;
 
     private GuiButton btnMaterials = null;
     private GuiButton btnPrint = null;
@@ -101,13 +100,13 @@ public class GuiSchematicControl extends GuiScreenBase {
         this.btnFlipDirection = new GuiButton(id++, this.width - 180, this.height - 55, 80, 20, I18n.format(Names.Gui.Control.TRANSFORM_PREFIX + ClientProxy.axisFlip.getName()));
         this.buttonList.add(this.btnFlipDirection);
 
-        this.btnFlip = new GuiUnicodeGlyphButton(id++, this.width - 90, this.height - 55, 80, 20, " " + I18n.format(Names.Gui.Control.FLIP), "\u2194", 2.0f);
+        this.btnFlip = new GuiGlyphButton(id++, this.width - 90, this.height - 55, 80, 20, " " + I18n.format(Names.Gui.Control.FLIP), "\u2194", 2.0f);
         this.buttonList.add(this.btnFlip);
 
         this.btnRotateDirection = new GuiButton(id++, this.width - 180, this.height - 30, 80, 20, I18n.format(Names.Gui.Control.TRANSFORM_PREFIX + ClientProxy.axisRotation.getName()));
         this.buttonList.add(this.btnRotateDirection);
 
-        this.btnRotate = new GuiUnicodeGlyphButton(id++, this.width - 90, this.height - 30, 80, 20, " " + I18n.format(Names.Gui.Control.ROTATE), "\u21bb", 2.0f);
+        this.btnRotate = new GuiGlyphButton(id++, this.width - 90, this.height - 30, 80, 20, " " + I18n.format(Names.Gui.Control.ROTATE), "\u21bb", 2.0f);
         this.buttonList.add(this.btnRotate);
 
         this.btnMaterials = new GuiButton(id++, 10, this.height - 70, 80, 20, this.strMaterials);
@@ -193,7 +192,7 @@ public class GuiSchematicControl extends GuiScreenBase {
                 RenderSchematic.INSTANCE.refresh();
                 setPoint(this.numericX, this.numericY, this.numericZ, this.schematic.position);
             } else if (guiButton.id == this.btnFlipDirection.id) {
-                final EnumFacing[] values = EnumFacing.VALUES;
+                final EnumFacing[] values = EnumFacing.values();
                 ClientProxy.axisFlip = values[((ClientProxy.axisFlip.ordinal() + 2) % values.length)];
                 guiButton.displayString = I18n.format(Names.Gui.Control.TRANSFORM_PREFIX + ClientProxy.axisFlip.getName());
             } else if (guiButton.id == this.btnFlip.id) {
@@ -202,7 +201,7 @@ public class GuiSchematicControl extends GuiScreenBase {
                     SchematicPrinter.INSTANCE.refresh();
                 }
             } else if (guiButton.id == this.btnRotateDirection.id) {
-                final EnumFacing[] values = EnumFacing.VALUES;
+                final EnumFacing[] values = EnumFacing.values();
                 ClientProxy.axisRotation = values[((ClientProxy.axisRotation.ordinal() + 1) % values.length)];
                 guiButton.displayString = I18n.format(Names.Gui.Control.TRANSFORM_PREFIX + ClientProxy.axisRotation.getName());
             } else if (guiButton.id == this.btnRotate.id) {
@@ -221,15 +220,15 @@ public class GuiSchematicControl extends GuiScreenBase {
     }
 
     @Override
-    public void handleKeyboardInput() throws IOException {
+    public void handleKeyboardInput() {
         super.handleKeyboardInput();
 
         if (this.btnFlip.enabled) {
-            this.btnFlip.packedFGColour = isShiftKeyDown() ? 0xFF0000 : 0x000000;
+            this.btnFlip.textColor = isShiftKeyDown() ? 0xFF0000 : 0;
         }
 
         if (this.btnRotate.enabled) {
-            this.btnRotate.packedFGColour = isShiftKeyDown() ? 0xFF0000 : 0x000000;
+            this.btnRotate.textColor = isShiftKeyDown() ? 0xFF0000 : 0;
         }
     }
 

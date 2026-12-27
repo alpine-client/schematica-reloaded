@@ -5,6 +5,7 @@ import com.github.lunatrius.core.util.math.MBlockPos;
 import com.github.lunatrius.schematica.api.ISchematic;
 import com.github.lunatrius.schematica.block.state.pattern.BlockStateReplacer;
 import com.github.lunatrius.schematica.client.world.chunk.ChunkProviderSchematic;
+import com.github.lunatrius.schematica.platform.Platform;
 import com.github.lunatrius.schematica.reference.Names;
 import com.github.lunatrius.schematica.reference.Reference;
 import net.minecraft.block.properties.IProperty;
@@ -24,8 +25,6 @@ import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
 import net.minecraft.world.biome.BiomeGenBase;
 import net.minecraft.world.chunk.IChunkProvider;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
 
 import java.util.List;
 import java.util.Map;
@@ -118,7 +117,6 @@ public class SchematicWorld extends WorldClient {
         this.schematic.removeTileEntity(pos);
     }
 
-    @SideOnly(Side.CLIENT)
     @Override
     public int getLightFromNeighborsFor(final EnumSkyBlock type, final BlockPos pos) {
         return 15;
@@ -146,7 +144,7 @@ public class SchematicWorld extends WorldClient {
     @Override
     public boolean isAirBlock(final BlockPos pos) {
         final IBlockState blockState = getBlockState(pos);
-        return blockState.getBlock().isAir(this, pos);
+        return Platform.get().isAir(this, pos, blockState.getBlock());
     }
 
     @Override
@@ -178,14 +176,13 @@ public class SchematicWorld extends WorldClient {
         return null;
     }
 
-    @Override
+    // The isSideSolid methods override ones that Forge adds to World
     public boolean isSideSolid(final BlockPos pos, final EnumFacing side) {
         return isSideSolid(pos, side, false);
     }
 
-    @Override
     public boolean isSideSolid(final BlockPos pos, final EnumFacing side, final boolean _default) {
-        return getBlockState(pos).getBlock().isSideSolid(this, pos, side);
+        return Platform.get().isSideSolid(this, pos, side);
     }
 
     public void setSchematic(final ISchematic schematic) {
@@ -236,7 +233,7 @@ public class SchematicWorld extends WorldClient {
             final IBlockState blockState = this.schematic.getBlockState(pos);
 
             // TODO: add support for tile entities?
-            if (blockState.getBlock().hasTileEntity(blockState)) {
+            if (Platform.get().hasTileEntity(blockState)) {
                 continue;
             }
 
@@ -244,7 +241,7 @@ public class SchematicWorld extends WorldClient {
                 final IBlockState replacement = replacer.getReplacement(blockState, properties);
 
                 // TODO: add support for tile entities?
-                if (replacement.getBlock().hasTileEntity(replacement)) {
+                if (Platform.get().hasTileEntity(replacement)) {
                     continue;
                 }
 

@@ -5,24 +5,21 @@ import com.github.lunatrius.schematica.api.ISchematic;
 import com.github.lunatrius.schematica.handler.DownloadHandler;
 import com.github.lunatrius.schematica.nbt.NBTHelper;
 import com.github.lunatrius.schematica.reference.Constants;
-import io.netty.buffer.ByteBuf;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.Entity;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.network.PacketBuffer;
 import net.minecraft.tileentity.TileEntity;
-import net.minecraftforge.fml.common.network.ByteBufUtils;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
-import net.minecraftforge.fml.common.registry.FMLControlledNamespacedRegistry;
-import net.minecraftforge.fml.common.registry.GameData;
+import net.minecraft.util.RegistryNamespaced;
+import net.minecraft.util.ResourceLocation;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-public class MessageDownloadChunk implements IMessage, IMessageHandler<MessageDownloadChunk, IMessage> {
-    public static final FMLControlledNamespacedRegistry<Block> BLOCK_REGISTRY = GameData.getBlockRegistry();
+public class MessageDownloadChunk implements ClientboundMessage {
+    private static final RegistryNamespaced<ResourceLocation, Block> BLOCK_REGISTRY = Block.blockRegistry;
 
     public int baseX;
     public int baseY;
@@ -87,7 +84,7 @@ public class MessageDownloadChunk implements IMessage, IMessageHandler<MessageDo
     }
 
     @Override
-    public void fromBytes(final ByteBuf buf) {
+    public void read(final PacketBuffer buf) throws IOException {
         this.baseX = buf.readShort();
         this.baseY = buf.readShort();
         this.baseZ = buf.readShort();
@@ -106,15 +103,15 @@ public class MessageDownloadChunk implements IMessage, IMessageHandler<MessageDo
             }
         }
 
-        final NBTTagCompound compound = ByteBufUtils.readTag(buf);
+        final NBTTagCompound compound = buf.readNBTTagCompoundFromBuffer();
         this.tileEntities = NBTHelper.readTileEntitiesFromCompound(compound, this.tileEntities);
 
-        final NBTTagCompound compound2 = ByteBufUtils.readTag(buf);
+        final NBTTagCompound compound2 = buf.readNBTTagCompoundFromBuffer();
         this.entities = NBTHelper.readEntitiesFromCompound(compound2, this.entities);
     }
 
     @Override
-    public void toBytes(final ByteBuf buf) {
+    public void write(final PacketBuffer buf) {
         buf.writeShort(this.baseX);
         buf.writeShort(this.baseY);
         buf.writeShort(this.baseZ);
@@ -129,16 +126,16 @@ public class MessageDownloadChunk implements IMessage, IMessageHandler<MessageDo
         }
 
         final NBTTagCompound compound = NBTHelper.writeTileEntitiesToCompound(this.tileEntities);
-        ByteBufUtils.writeTag(buf, compound);
+        buf.writeNBTTagCompoundToBuffer(compound);
 
         final NBTTagCompound compound1 = NBTHelper.writeEntitiesToCompound(this.entities);
-        ByteBufUtils.writeTag(buf, compound1);
+        buf.writeNBTTagCompoundToBuffer(compound1);
     }
 
     @Override
-    public IMessage onMessage(final MessageDownloadChunk message, final MessageContext ctx) {
-        message.copyToSchematic(DownloadHandler.INSTANCE.schematic);
+    public ServerboundMessage handle() {
+        this.copyToSchematic(DownloadHandler.INSTANCE.schematic);
 
-        return new MessageDownloadChunkAck(message.baseX, message.baseY, message.baseZ);
+        return new MessageDownloadChunkAck(this.baseX, this.baseY, this.baseZ);
     }
 }

@@ -12,7 +12,6 @@ import net.minecraft.client.gui.GuiLabel;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.util.EnumChatFormatting;
-import net.minecraftforge.fml.client.config.GuiUtils;
 
 import java.util.HashMap;
 import java.util.List;
@@ -123,7 +122,7 @@ public final class GuiConfiguration extends GuiScreenBase {
                         hoverLines.add("");
                         hoverLines.add(EnumChatFormatting.YELLOW + "Default value: " + EnumChatFormatting.ITALIC + property.getDefaultValue().toString());
                     }
-                    GuiUtils.drawHoveringText(hoverLines, mouseX, mouseY, this.width, this.height, HOVER_OVERLAY_WIDTH, this.fontRendererObj);
+                    drawWrappedHoveringText(hoverLines, mouseX, mouseY, HOVER_OVERLAY_WIDTH);
                 }
             }
         }

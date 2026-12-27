@@ -7,17 +7,17 @@ import com.github.lunatrius.schematica.command.CommandSchematicaRemove;
 import com.github.lunatrius.schematica.command.CommandSchematicaSave;
 import com.github.lunatrius.schematica.config.Configuration;
 import com.github.lunatrius.schematica.config.ConfigurationManager;
-import com.github.lunatrius.schematica.handler.DownloadHandler;
 import com.github.lunatrius.schematica.handler.QueueTickHandler;
 import com.github.lunatrius.schematica.nbt.NBTConversionException;
 import com.github.lunatrius.schematica.nbt.NBTHelper;
-import com.github.lunatrius.schematica.network.PacketHandler;
+import com.github.lunatrius.schematica.platform.Platform;
 import com.github.lunatrius.schematica.reference.Reference;
 import com.github.lunatrius.schematica.world.chunk.SchematicContainer;
 import com.github.lunatrius.schematica.world.schematic.SchematicUtil;
 import com.github.lunatrius.schematica.world.storage.Schematic;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
+import net.minecraft.command.ICommand;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
@@ -25,44 +25,35 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.BlockPos;
 import net.minecraft.world.World;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.fml.common.event.FMLInitializationEvent;
-import net.minecraftforge.fml.common.event.FMLPostInitializationEvent;
-import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
-import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
+import org.apache.logging.log4j.Logger;
 
+import javax.annotation.Nullable;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
-
-import javax.annotation.Nullable;
 
 public abstract class CommonProxy {
     public boolean isSaveEnabled = true;
     public boolean isLoadEnabled = true;
 
-    public void preInit(final FMLPreInitializationEvent event) {
-        Reference.logger = event.getModLog();
+    public void preInit(final Logger logger, final File configFile) {
+        Reference.logger = logger;
         this.createFolders();
-        ConfigurationManager.init(event.getSuggestedConfigurationFile());
+        ConfigurationManager.init(configFile);
     }
 
-    public void init(final FMLInitializationEvent event) {
-        PacketHandler.init();
-
-        MinecraftForge.EVENT_BUS.register(QueueTickHandler.INSTANCE);
-        MinecraftForge.EVENT_BUS.register(DownloadHandler.INSTANCE);
+    public void postInit() {
     }
 
-    public void postInit(final FMLPostInitializationEvent event) {
-    }
-
-    public void serverStarting(final FMLServerStartingEvent event) {
-        event.registerServerCommand(new CommandSchematicaSave());
-        event.registerServerCommand(new CommandSchematicaList());
-        event.registerServerCommand(new CommandSchematicaRemove());
+    public List<ICommand> createServerCommands() {
+        final List<ICommand> commands = new ArrayList<>();
+        commands.add(new CommandSchematicaSave());
+        commands.add(new CommandSchematicaList());
+        commands.add(new CommandSchematicaRemove());
+        return commands;
     }
 
     public abstract File getDataDirectory();
@@ -121,7 +112,7 @@ public abstract class CommonProxy {
                         final Block block = blockState.getBlock();
                         final boolean success = schematic.setBlockState(localPos, blockState);
 
-                        if (success && block.hasTileEntity(blockState)) {
+                        if (success && Platform.get().hasTileEntity(blockState)) {
                             final TileEntity tileEntity = world.getTileEntity(pos);
                             if (tileEntity != null) {
                                 try {

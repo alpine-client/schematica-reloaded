@@ -3,14 +3,12 @@ package com.github.lunatrius.schematica.network.message;
 import com.github.lunatrius.schematica.api.ISchematic;
 import com.github.lunatrius.schematica.handler.DownloadHandler;
 import com.github.lunatrius.schematica.world.storage.Schematic;
-import io.netty.buffer.ByteBuf;
 import net.minecraft.item.ItemStack;
-import net.minecraftforge.fml.common.network.ByteBufUtils;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
+import net.minecraft.network.PacketBuffer;
 
-public class MessageDownloadBegin implements IMessage, IMessageHandler<MessageDownloadBegin, IMessage> {
+import java.io.IOException;
+
+public class MessageDownloadBegin implements ClientboundMessage {
     public ItemStack icon;
     public int width;
     public int height;
@@ -27,24 +25,24 @@ public class MessageDownloadBegin implements IMessage, IMessageHandler<MessageDo
     }
 
     @Override
-    public void fromBytes(final ByteBuf buf) {
-        this.icon = ByteBufUtils.readItemStack(buf);
+    public void read(final PacketBuffer buf) throws IOException {
+        this.icon = buf.readItemStackFromBuffer();
         this.width = buf.readShort();
         this.height = buf.readShort();
         this.length = buf.readShort();
     }
 
     @Override
-    public void toBytes(final ByteBuf buf) {
-        ByteBufUtils.writeItemStack(buf, this.icon);
+    public void write(final PacketBuffer buf) {
+        buf.writeItemStackToBuffer(this.icon);
         buf.writeShort(this.width);
         buf.writeShort(this.height);
         buf.writeShort(this.length);
     }
 
     @Override
-    public IMessage onMessage(final MessageDownloadBegin message, final MessageContext ctx) {
-        DownloadHandler.INSTANCE.schematic = new Schematic(message.icon, message.width, message.height, message.length);
+    public ServerboundMessage handle() {
+        DownloadHandler.INSTANCE.schematic = new Schematic(this.icon, this.width, this.height, this.length);
 
         return new MessageDownloadBeginAck();
     }

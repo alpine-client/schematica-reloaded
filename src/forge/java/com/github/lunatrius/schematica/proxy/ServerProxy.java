@@ -2,34 +2,29 @@ package com.github.lunatrius.schematica.proxy;
 
 import com.github.lunatrius.schematica.command.CommandSchematicaDownload;
 import com.github.lunatrius.schematica.config.Configuration;
-import com.github.lunatrius.schematica.handler.PlayerHandler;
 import com.github.lunatrius.schematica.reference.Reference;
+import net.minecraft.command.ICommand;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.server.MinecraftServer;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.fml.common.event.FMLInitializationEvent;
-import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
 
 import java.io.File;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
+import java.util.List;
 import java.util.UUID;
 
 public class ServerProxy extends CommonProxy {
     private WeakReference<MinecraftServer> serverWeakReference = null;
 
-    @Override
-    public void init(final FMLInitializationEvent event) {
-        super.init(event);
-
-        MinecraftForge.EVENT_BUS.register(PlayerHandler.INSTANCE);
+    public void setServer(final MinecraftServer server) {
+        this.serverWeakReference = new WeakReference<MinecraftServer>(server);
     }
 
     @Override
-    public void serverStarting(final FMLServerStartingEvent event) {
-        super.serverStarting(event);
-        event.registerServerCommand(new CommandSchematicaDownload());
-        this.serverWeakReference = new WeakReference<MinecraftServer>(event.getServer());
+    public List<ICommand> createServerCommands() {
+        final List<ICommand> commands = super.createServerCommands();
+        commands.add(new CommandSchematicaDownload());
+        return commands;
     }
 
     @Override

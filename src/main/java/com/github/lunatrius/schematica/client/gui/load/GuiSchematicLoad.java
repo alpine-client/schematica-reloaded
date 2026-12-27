@@ -60,7 +60,7 @@ public class GuiSchematicLoad extends GuiScreenBase {
     }
 
     @Override
-    public void handleMouseInput() throws IOException {
+    public void handleMouseInput() {
         super.handleMouseInput();
         this.guiSchematicLoadSlot.handleMouseInput();
     }

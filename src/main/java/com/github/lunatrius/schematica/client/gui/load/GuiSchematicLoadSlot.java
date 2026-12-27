@@ -51,7 +51,7 @@ public class GuiSchematicLoadSlot extends GuiSlot {
     protected void drawBackground() {
     }
 
-    @Override
+    // Overrides a method Forge adds to GuiSlot. Other loaders keep the vanilla dirt background
     protected void drawContainerBackground(final Tessellator tessellator) {
     }
 
@@ -70,7 +70,7 @@ public class GuiSchematicLoadSlot extends GuiSlot {
             schematicName = FilenameUtils.getBaseName(schematicName);
         }
 
-        GuiHelper.drawItemStackWithSlot(this.minecraft.renderEngine, schematic.getItemStack(), x, y);
+        GuiHelper.drawItemStackWithSlot(this.minecraft.getTextureManager(), schematic.getItemStack(), x, y);
 
         this.guiSchematicLoad.drawString(this.minecraft.fontRendererObj, schematicName, x + 24, y + 6, 0x00FFFFFF);
     }

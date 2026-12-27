@@ -1,22 +1,20 @@
 package com.github.lunatrius.schematica.world.schematic;
 
 import com.github.lunatrius.schematica.api.ISchematic;
-import com.github.lunatrius.schematica.api.event.PostSchematicCaptureEvent;
+import com.github.lunatrius.schematica.platform.Platform;
 import com.github.lunatrius.schematica.reference.Names;
 import com.github.lunatrius.schematica.reference.Reference;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ChatComponentTranslation;
-import net.minecraftforge.common.MinecraftForge;
 
+import javax.annotation.Nullable;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.zip.GZIPOutputStream;
-
-import javax.annotation.Nullable;
 
 public abstract class SchematicFormat {
     // LinkedHashMap to ensure defined iteration order
@@ -82,8 +80,7 @@ public abstract class SchematicFormat {
                 throw new UnsupportedFormatException(format);
             }
 
-            final PostSchematicCaptureEvent event = new PostSchematicCaptureEvent(schematic);
-            MinecraftForge.EVENT_BUS.post(event);
+            Platform.get().postSchematicCapture(schematic);
 
             final NBTTagCompound tagCompound = new NBTTagCompound();
 

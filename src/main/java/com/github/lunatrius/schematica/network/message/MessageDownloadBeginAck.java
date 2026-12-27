@@ -2,31 +2,27 @@ package com.github.lunatrius.schematica.network.message;
 
 import com.github.lunatrius.schematica.handler.DownloadHandler;
 import com.github.lunatrius.schematica.network.transfer.SchematicTransfer;
-import io.netty.buffer.ByteBuf;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
+import net.minecraft.network.PacketBuffer;
 
-public class MessageDownloadBeginAck implements IMessage, IMessageHandler<MessageDownloadBeginAck, IMessage> {
+import java.io.IOException;
+
+public class MessageDownloadBeginAck implements ServerboundMessage {
     @Override
-    public void fromBytes(final ByteBuf buf) {
+    public void read(final PacketBuffer buf) throws IOException {
         // NOOP
     }
 
     @Override
-    public void toBytes(final ByteBuf buf) {
+    public void write(final PacketBuffer buf) {
         // NOOP
     }
 
     @Override
-    public IMessage onMessage(final MessageDownloadBeginAck message, final MessageContext ctx) {
-        final EntityPlayerMP player = ctx.getServerHandler().playerEntity;
+    public void handle(final EntityPlayerMP player) {
         final SchematicTransfer transfer = DownloadHandler.INSTANCE.transferMap.get(player);
         if (transfer != null) {
             transfer.setState(SchematicTransfer.State.CHUNK_WAIT);
         }
-
-        return null;
     }
 }
