@@ -226,6 +226,16 @@ public class SchematicPrinter {
             }
         }
 
+        if (needsMoreSnowLayers(blockState, realBlockState)) {
+            if (stackSnowLayers(world, player, pos, realPos, blockState)) {
+                this.timeout[x][y][z] = Configuration.printer.timeout.getValue().byteValue();
+
+                return !Configuration.printer.placeInstantly.getValue();
+            }
+
+            return false;
+        }
+
         if (Configuration.printer.destroyBlocks.getValue() && !world.isAirBlock(realPos) && this.minecraft.playerController.isInCreativeMode()) {
             this.minecraft.playerController.clickBlock(realPos, EnumFacing.DOWN);
 
@@ -255,6 +265,52 @@ public class SchematicPrinter {
         }
 
         return false;
+    }
+
+    private boolean needsMoreSnowLayers(final IBlockState blockState, final IBlockState realBlockState) {
+        return blockState.getBlock() instanceof BlockSnow && blockState.getBlock() == realBlockState.getBlock()
+                && realBlockState.getValue(BlockSnow.LAYERS) < blockState.getValue(BlockSnow.LAYERS);
+    }
+
+    private boolean stackSnowLayers(final WorldClient world, final EntityPlayerSP player, final BlockPos pos, final BlockPos realPos, final IBlockState blockState) {
+        final ItemStack itemStack = BlockStateToItemStack.getItemStack(blockState, new MovingObjectPosition(player), this.schematic, pos, player);
+        if (itemStack == null || !swapToItem(player.inventory, itemStack)) {
+            return false;
+        }
+
+        final ItemStack heldStack = player.getCurrentEquippedItem();
+        boolean stacked = false;
+
+        IBlockState realBlockState = world.getBlockState(realPos);
+        while (heldStack != null && heldStack.stackSize > 0 && needsMoreSnowLayers(blockState, realBlockState)) {
+            final int layers = realBlockState.getValue(BlockSnow.LAYERS);
+
+            // The click would be sent to the server even if an entity is in the way
+            final IBlockState nextBlockState = realBlockState.withProperty(BlockSnow.LAYERS, layers + 1);
+            if (!world.checkNoEntityCollision(nextBlockState.getBlock().getCollisionBoundingBox(world, realPos, nextBlockState))) {
+                break;
+            }
+
+            final Vec3 hitVec = new Vec3(realPos.getX() + 0.5, realPos.getY() + layers / 8.0, realPos.getZ() + 0.5);
+            if (!Platform.get().canRightClickBlock(player, world, realPos, EnumFacing.UP, hitVec)
+                    || !this.minecraft.playerController.onPlayerRightClick(player, world, heldStack, realPos, EnumFacing.UP, hitVec)) {
+                break;
+            }
+
+            player.swingItem();
+            stacked = true;
+
+            realBlockState = world.getBlockState(realPos);
+            if (realBlockState.getBlock() != blockState.getBlock() || realBlockState.getValue(BlockSnow.LAYERS) <= layers) {
+                break;
+            }
+        }
+
+        if (heldStack != null && heldStack.stackSize == 0) {
+            player.inventory.mainInventory[player.inventory.currentItem] = null;
+        }
+
+        return stacked;
     }
 
     private boolean isSolid(final World world, final BlockPos pos, final EnumFacing side) {
