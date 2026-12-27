@@ -28,6 +28,14 @@ repositories {
         forRepository { maven("https://pkgs.dev.azure.com/djtheredstoner/DevAuth/_packaging/public/maven/v1/") }
         filter { includeGroup("me.djtheredstoner") }
     }
+    exclusiveContent {
+        forRepository { maven("https://maven.ornithemc.net/releases") }
+        filter { includeGroupAndSubgroups("net.ornithemc") }
+    }
+    exclusiveContent {
+        forRepository { maven("https://maven.quiltmc.org/repository/release") }
+        filter { includeGroupAndSubgroups("org.quiltmc") }
+    }
 }
 
 dependencies {
@@ -58,8 +66,51 @@ val forge = configureLoader("forge", runJava = JavaVersion.VERSION_1_8) {
     }
 }
 
+// Unimined remaps the Ornithe Standard Libraries for compiling, but not their class tweakers.
+// Running needs the original jars, which Fabric Loader remaps by itself
+val oslCompile: Configuration = configurations.create("oslCompile") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+val oslRuntime: Configuration = configurations.create("oslRuntime") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+dependencies {
+    oslCompile(libs.bundles.osl)
+    oslRuntime(libs.bundles.osl)
+}
+
+val prepareOsl = tasks.register<Sync>("prepareOsl") {
+    from(oslRuntime)
+    into(layout.buildDirectory.dir("osl"))
+}
+
+configureLoader("ornithe", runJava = JavaVersion.VERSION_1_8) {
+    fabric {
+        loader(libs.versions.fabric.loader.get())
+        accessWidener(widener)
+        prodNamespace("calamus")
+        customIntermediaries = true
+    }
+    mods {
+        remap(oslCompile)
+    }
+    // Part of the pre-run task, because that's the only one IntelliJ's run configurations execute
+    runs.preLaunch("client", prepareOsl.name)
+    runs.config("client") {
+        jvmArgs("-Dfabric.addMods=${layout.buildDirectory.dir("osl").get().asFile}")
+    }
+}
+
+configurations["ornitheCompileOnly"].extendsFrom(oslCompile)
+
 dependencies {
     "forgeRuntimeOnly"(libs.devauth.forge.legacy)
+
+    "ornitheCompileOnly"(libs.ornithe.brigadier)
+    "ornitheRuntimeOnly"(libs.bundles.ornithe.libraries)
 }
 
 sourceSets.main {
@@ -78,6 +129,13 @@ tasks.named<ProcessResources>("processForgeResources") {
     inputs.properties(properties)
     filesMatching("mcmod.info") {
         expand(properties)
+    }
+}
+
+tasks.named<ProcessResources>("processOrnitheResources") {
+    inputs.properties(modProperties)
+    filesMatching("fabric.mod.json") {
+        expand(modProperties)
     }
 }
 

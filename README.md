@@ -9,6 +9,13 @@ A fork of Schematica for 1.8.9 to bring it up to speed with modern requirements.
 ## Download
 Releases are available on [Modrinth](https://modrinth.com/mod/schematica).
 
+There is one jar per mod loader:
+- **Forge**: `schematica-mc1.8.9-<version>-forge.jar`
+- **[Ornithe](https://ornithemc.net/)**: `schematica-mc1.8.9-<version>-ornithe.jar`
+  - Requires [Ornithe Standard Libraries](https://modrinth.com/mod/osl) (OSL)
+  - Client only
+  - Open the configuration GUI with `/schematicaConfig`
+
 ## Ethos
 This fork aims to bridge the gap between the original mod and the versions often found built into modern clients.
 
@@ -37,6 +44,7 @@ Requires JDK 25 to run Gradle. The Java 8 and 21 toolchains used to run and comp
 ```bash
 ./gradlew build                     # jars end up in versions/<minecraft>/build/libs/
 ./gradlew :1.8.9:forgeRunClient     # launch a development client with Forge
+./gradlew :1.8.9:ornitheRunClient   # launch a development client with Ornithe
 ```
 
 The jars ending in `-dev` are not meant for playing. The development clients use `run/<loader>` as their game directory.

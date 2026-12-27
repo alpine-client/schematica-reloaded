@@ -1,6 +1,7 @@
 [versions]
 blossom = "2.1.0"      # https://github.com/KyoriPowered/blossom/releases
 devauth = "1.2.1"      # https://github.com/DJtheRedstoner/DevAuth/releases
+fabric-loader = "0.20.1" # https://meta.ornithemc.net/v3/versions/fabric-loader
 jsr305 = "3.0.2"       # javax.annotation.Nonnull & co, not needed at runtime
 shadow = "9.0.2"       # https://github.com/GradleUp/shadow/releases
 unimined = "1.4.1"     # https://github.com/unimined/unimined/releases (2.x is still a prerelease)
@@ -10,8 +11,68 @@ unimined-mapping = "1.2.1" # keep in step with Unimined
 devauth-forge-legacy = { module = "me.djtheredstoner:DevAuth-forge-legacy", version.ref = "devauth" }
 jsr305 = { module = "com.google.code.findbugs:jsr305", version.ref = "jsr305" }
 
+# Ornithe Standard Libraries (https://github.com/OrnitheMC/ornithe-standard-libraries)
+osl-blocks = "net.ornithemc.osl-gen2:blocks:0.3.2+mc14w27a-mc15w35a"
+osl-blockstates = "net.ornithemc.osl-gen2:blockstates:0.4.0+mc14w32c-mc1.8.9"
+osl-commands = "net.ornithemc.osl-gen2:commands:0.2.2+mc14w28a-mc1.12.2"
+osl-core = "net.ornithemc.osl-gen2:core:0.13.1+mc14w27a-mc1.14.4"
+osl-crash-reports = "net.ornithemc.osl-gen2:crash-reports:0.2.0+mc1.4.3-mc1.14.4"
+osl-effects = "net.ornithemc.osl-gen2:effects:0.1.0+mc14w28a-mc1.8.9"
+osl-enchantments = "net.ornithemc.osl-gen2:enchantments:0.1.0+mc14w28a-mc1.8.9"
+osl-entities = "net.ornithemc.osl-gen2:entities:0.1.4+mc1.8.2-pre5-mc1.10.2"
+osl-entrypoints = "net.ornithemc.osl-gen2:entrypoints:0.6.1+mc13w16a-mc1.14.4"
+osl-executors = "net.ornithemc.osl-gen2:executors:0.2.0+mc14w21a-mc1.13.2"
+osl-items = "net.ornithemc.osl-gen2:items:0.3.4+mc14w26a-mc17w46a"
+osl-keybinds = "net.ornithemc.osl-gen2:keybinds:0.3.0+mc13w36a-mc17w15a"
+osl-lifecycle-events = "net.ornithemc.osl-gen2:lifecycle-events:0.8.0+mc12w18a-mc1.14.4"
+osl-networking = "net.ornithemc.osl-gen2:networking:0.12.2+mc13w41a-mc18w30b"
+osl-registries = "net.ornithemc.osl-gen2:registries:0.5.1+mc14w27a-mc17w46a"
+osl-resource-loader = "net.ornithemc.osl-gen2:resource-loader:0.12.2+mc1.8.2-pre5-mc1.12.2"
+osl-text-components = "net.ornithemc.osl-gen2:text-components:0.2.1+mc13w36a-mc1.14.4"
+
+# Ornithe replaces these libraries (https://meta.ornithemc.net/v3/versions/libraries/1.8.9)
+ornithe-brigadier = "com.mojang:brigadier:1.3.11"
+ornithe-fastutil = "it.unimi.dsi:fastutil:8.5.9"
+ornithe-gson = "com.google.code.gson:gson:2.10"
+ornithe-jopt-simple = "net.sf.jopt-simple:jopt-simple:5.0.4"
+ornithe-log4j-api = "org.apache.logging.log4j:log4j-api:2.19.0"
+ornithe-log4j-core = "org.apache.logging.log4j:log4j-core:2.19.0"
+ornithe-log4j-patch = "net.ornithemc:log4j-patch:1.0.0"
+ornithe-log4j-slf4j2 = "org.apache.logging.log4j:log4j-slf4j2-impl:2.19.0"
+
 # Gradle plugins, consumed by build-logic
 blossom-plugin = { module = "net.kyori.blossom:net.kyori.blossom.gradle.plugin", version.ref = "blossom" }
 shadow-plugin = { module = "com.gradleup.shadow:shadow-gradle-plugin", version.ref = "shadow" }
 unimined-plugin = { module = "xyz.wagyourtail.unimined:xyz.wagyourtail.unimined.gradle.plugin", version.ref = "unimined" }
 unimined-mapping = { module = "xyz.wagyourtail.unimined.mapping:unimined-mapping-library-jvm", version.ref = "unimined-mapping" }
+
+[bundles]
+osl = [
+    "osl-blocks",
+    "osl-blockstates",
+    "osl-commands",
+    "osl-core",
+    "osl-crash-reports",
+    "osl-effects",
+    "osl-enchantments",
+    "osl-entities",
+    "osl-entrypoints",
+    "osl-executors",
+    "osl-items",
+    "osl-keybinds",
+    "osl-lifecycle-events",
+    "osl-networking",
+    "osl-registries",
+    "osl-resource-loader",
+    "osl-text-components",
+]
+ornithe-libraries = [
+    "ornithe-brigadier",
+    "ornithe-fastutil",
+    "ornithe-gson",
+    "ornithe-jopt-simple",
+    "ornithe-log4j-api",
+    "ornithe-log4j-core",
+    "ornithe-log4j-patch",
+    "ornithe-log4j-slf4j2",
+]

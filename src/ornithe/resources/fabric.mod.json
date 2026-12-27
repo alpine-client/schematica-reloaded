@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+
+  "id": "${modId}",
+  "version": "${modVersion}",
+  "name": "${modName}",
+  "description": "Import and export Minecraft schematic files in Minecraft!",
+  "authors": [
+    "tomwmth",
+    "Lunatrius",
+    "Pokechu22"
+  ],
+  "contributors": [
+    "AbrarSyed",
+    "AtomicBlom",
+    "UltraMoogleMan"
+  ],
+  "contact": {
+    "sources": "https://github.com/tomwmth/schematica-reloaded"
+  },
+  "license": "MIT",
+  "icon": "assets/${modId}/logo.png",
+
+  "environment": "client",
+  "entrypoints": {
+    "client-init": [
+      "com.github.lunatrius.schematica.ornithe.SchematicaOrnithe"
+    ]
+  },
+  "mixins": [
+    "${modId}.mixins.json"
+  ],
+  "accessWidener": "${modId}.accesswidener",
+
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "${minecraftVersion}",
+    "osl-commands": ">=0.2.2",
+    "osl-core": ">=0.13.0",
+    "osl-entrypoints": ">=0.6.0",
+    "osl-keybinds": ">=0.3.0",
+    "osl-lifecycle-events": ">=0.8.0",
+    "osl-networking": ">=0.12.0",
+    "osl-resource-loader": ">=0.12.0"
+  }
+}
