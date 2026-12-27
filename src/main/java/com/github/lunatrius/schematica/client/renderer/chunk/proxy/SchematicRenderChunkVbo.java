@@ -3,8 +3,10 @@ package com.github.lunatrius.schematica.client.renderer.chunk.proxy;
 import com.github.lunatrius.core.util.math.MBlockPos;
 import com.github.lunatrius.schematica.client.renderer.SchematicRenderCache;
 import com.github.lunatrius.schematica.client.renderer.chunk.ArenaRenderChunk;
+import com.github.lunatrius.schematica.client.renderer.chunk.QuadGroups;
 import com.github.lunatrius.schematica.client.renderer.chunk.VertexArena;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RegionRenderCache;
 import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.renderer.WorldRenderer;
@@ -20,7 +22,10 @@ import javax.annotation.ParametersAreNonnullByDefault;
 
 @ParametersAreNonnullByDefault
 public class SchematicRenderChunkVbo extends RenderChunk implements SchematicRenderChunk, ArenaRenderChunk {
-    private final VertexArena.Slot[] slots = new VertexArena.Slot[EnumWorldBlockLayer.values().length];
+    private static final EnumWorldBlockLayer[] LAYERS = EnumWorldBlockLayer.values();
+
+    private final VertexArena.Slot[] slots = new VertexArena.Slot[LAYERS.length];
+    private volatile Groups groups = null;
 
     public SchematicRenderChunkVbo(
             final World world,
@@ -39,6 +44,12 @@ public class SchematicRenderChunkVbo extends RenderChunk implements SchematicRen
     @Override
     public VertexArena.Slot getSlot(final EnumWorldBlockLayer layer) {
         return this.slots[layer.ordinal()];
+    }
+
+    @Override
+    public QuadGroups getGroups(final EnumWorldBlockLayer layer, final CompiledChunk compiledChunk) {
+        final Groups groups = this.groups;
+        return groups != null && groups.compiledChunk == compiledChunk ? groups.layers[layer.ordinal()] : null;
     }
 
     @Override
@@ -102,7 +113,33 @@ public class SchematicRenderChunkVbo extends RenderChunk implements SchematicRen
             // Translucent blocks are sorted by the distance to the player, who is not relative to the schematic yet
             final MBlockPos offset = schematic.position;
             super.rebuildChunk(x - offset.x, y - offset.y, z - offset.z, generator);
+            groupQuads(schematic, generator);
         }
+    }
+
+    private void groupQuads(final SchematicWorld schematic, final ChunkCompileTaskGenerator generator) {
+        final CompiledChunk compiledChunk = generator.getCompiledChunk();
+        final World world = Minecraft.getMinecraft().theWorld;
+        if (compiledChunk == null || world == null) {
+            return;
+        }
+
+        // The world can't be seen through opaque blocks, so faces of the schematic that touch them are hidden.
+        // Those between two blocks of the schematic were already left out
+        final MBlockPos offset = schematic.position;
+        final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        final QuadGroups.Occluder occluder = (x, y, z) ->
+                world.getBlockState(pos.set(x + offset.x, y + offset.y, z + offset.z)).getBlock().isOpaqueCube();
+
+        final Groups groups = new Groups(compiledChunk);
+        for (final EnumWorldBlockLayer layer : LAYERS) {
+            // Translucent quads have to stay sorted by distance
+            if (layer != EnumWorldBlockLayer.TRANSLUCENT && compiledChunk.isLayerStarted(layer)) {
+                final WorldRenderer buffer = generator.getRegionRenderCacheBuilder().getWorldRendererByLayer(layer);
+                groups.layers[layer.ordinal()] = QuadGroups.group(buffer.getByteBuffer(), buffer.getVertexFormat().getNextOffset(), occluder);
+            }
+        }
+        this.groups = groups;
     }
 
     @Override
@@ -126,5 +163,15 @@ public class SchematicRenderChunkVbo extends RenderChunk implements SchematicRen
             final int subtract
     ) {
         return new SchematicRenderCache(world, from, to, subtract);
+    }
+
+    /** Belongs to the compiled chunk, as a section can be compiled again before its vertices are uploaded. */
+    private static final class Groups {
+        private final CompiledChunk compiledChunk;
+        private final QuadGroups[] layers = new QuadGroups[LAYERS.length];
+
+        private Groups(final CompiledChunk compiledChunk) {
+            this.compiledChunk = compiledChunk;
+        }
     }
 }

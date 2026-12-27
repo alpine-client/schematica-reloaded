@@ -31,6 +31,7 @@ public class OverlayHandler {
                 left.add(SCHEMATICA_PREFIX + schematic.getDebugDimensions());
                 left.add(SCHEMATICA_PREFIX + RenderSchematic.INSTANCE.getDebugInfoTileEntities());
                 left.add(SCHEMATICA_PREFIX + RenderSchematic.INSTANCE.getDebugInfoRenders());
+                left.add(SCHEMATICA_PREFIX + RenderSchematic.INSTANCE.getDebugInfoGpu());
 
                 final MovingObjectPosition rtr = ClientProxy.objectMouseOver;
                 if (rtr != null && rtr.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK) {

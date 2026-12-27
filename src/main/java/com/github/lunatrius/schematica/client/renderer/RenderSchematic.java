@@ -49,6 +49,7 @@ import org.lwjgl.util.vector.Vector3f;
 
 import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -71,6 +72,8 @@ public class RenderSchematic extends RenderGlobal {
     /** How long uploading and scheduling sections may take each frame, separately for blocks and overlays. */
     private static final long UPDATE_BUDGET_NANOS = 2_000_000L;
 
+    private static final String[] LAYER_SECTIONS = Arrays.stream(EnumWorldBlockLayer.values()).map(layer -> "render_" + layer).toArray(String[]::new);
+
     private static final ShaderProgram SHADER_ALPHA = new ShaderProgram("schematica", null, "shaders/alpha.frag");
     private static final Vector3d PLAYER_POSITION_OFFSET = new Vector3d();
     private final Minecraft mc;
@@ -81,6 +84,9 @@ public class RenderSchematic extends RenderGlobal {
     private Set<RenderChunk> chunksToUpdate = Sets.newLinkedHashSet();
     private Set<RenderOverlay> overlaysToUpdate = Sets.newLinkedHashSet();
     private final List<ContainerLocalRenderInformation> renderInfos = Lists.newArrayList();
+    /** The sections in {@link #renderInfos} that there is anything to draw for. */
+    private final List<ContainerLocalRenderInformation> drawnInfos = Lists.newArrayList();
+    private final GpuTimer gpuTimer = new GpuTimer();
     private ViewFrustumOverlay viewFrustum = null;
     /** The overlays of all sections around the player that are part of the schematic. */
     private final List<RenderOverlay> schematicOverlays = Lists.newArrayList();
@@ -207,6 +213,7 @@ public class RenderSchematic extends RenderGlobal {
             this.chunksToUpdate.clear();
             this.overlaysToUpdate.clear();
             this.renderInfos.clear();
+            this.drawnInfos.clear();
 
             if (this.viewFrustum != null) {
                 this.viewFrustum.deleteGlResources();
@@ -265,14 +272,15 @@ public class RenderSchematic extends RenderGlobal {
 
         PLAYER_POSITION_OFFSET.set(ClientProxy.playerPosition).sub(this.world.position.x, this.world.position.y, this.world.position.z);
 
-        if (OpenGlHelper.shadersSupported && Configuration.rendering.enableAlpha.getValue()) {
+        final boolean isAlphaEnabled = OpenGlHelper.shadersSupported && Configuration.rendering.enableAlpha.getValue();
+        if (isAlphaEnabled) {
             GL20.glUseProgram(SHADER_ALPHA.getProgram());
             GL20.glUniform1f(GL20.glGetUniformLocation(SHADER_ALPHA.getProgram(), "alpha_multiplier"), Configuration.rendering.alphaModifier.getValue().floatValue());
         }
 
-        renderWorld(partialTicks);
+        renderWorld(partialTicks, isAlphaEnabled);
 
-        if (OpenGlHelper.shadersSupported && Configuration.rendering.enableAlpha.getValue()) {
+        if (isAlphaEnabled) {
             GL20.glUseProgram(0);
         }
     }
@@ -307,7 +315,14 @@ public class RenderSchematic extends RenderGlobal {
         tessellator.draw();
 
         GlStateManager.depthMask(false);
+        // The gap to the blocks below is too small for the depth buffer from further away, so move it closer there too
+        GlStateManager.enablePolygonOffset();
+        GlStateManager.doPolygonOffset(-1.0f, -4.0f);
+        this.gpuTimer.begin(GpuTimer.Pass.OVERLAY, isMeasuring());
         this.renderContainer.renderOverlay();
+        this.gpuTimer.end();
+        GlStateManager.doPolygonOffset(0.0f, 0.0f);
+        GlStateManager.disablePolygonOffset();
         GlStateManager.depthMask(true);
 
         GL11.glDisable(GL11.GL_LINE_SMOOTH);
@@ -315,7 +330,11 @@ public class RenderSchematic extends RenderGlobal {
         GlStateManager.enableTexture2D();
     }
 
-    private void renderWorld(final float partialTicks) {
+    private boolean isMeasuring() {
+        return this.mc.gameSettings.showDebugInfo && Configuration.debug.showDebugInfo.getValue();
+    }
+
+    private void renderWorld(final float partialTicks, final boolean isAlphaEnabled) {
         GlStateManager.enableCull();
         this.profiler.endStartSection("culling");
         final Frustum frustum = new Frustum();
@@ -337,17 +356,32 @@ public class RenderSchematic extends RenderGlobal {
 
         this.profiler.endStartSection("updatechunks");
         updateChunks(System.nanoTime() + UPDATE_BUDGET_NANOS);
+        updateDrawnInfos();
+        final boolean isMeasuring = isMeasuring();
 
         this.profiler.endStartSection("terrain");
         GlStateManager.matrixMode(GL11.GL_MODELVIEW);
         GlStateManager.pushMatrix();
+        this.gpuTimer.begin(GpuTimer.Pass.SOLID, isMeasuring);
+        if (!isAlphaEnabled) {
+            // Solid blocks are fully opaque, which is a lot cheaper to draw if the GPU knows about it
+            GlStateManager.disableBlend();
+            GlStateManager.disableAlpha();
+            renderBlockLayer(EnumWorldBlockLayer.SOLID, partialTicks, PASS, entity);
+            GlStateManager.enableAlpha();
+        }
         GlStateManager.enableBlend();
         GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
-        renderBlockLayer(EnumWorldBlockLayer.SOLID, partialTicks, PASS, entity);
+        if (isAlphaEnabled) {
+            renderBlockLayer(EnumWorldBlockLayer.SOLID, partialTicks, PASS, entity);
+        }
+        this.gpuTimer.end();
+        this.gpuTimer.begin(GpuTimer.Pass.CUTOUT, isMeasuring);
         renderBlockLayer(EnumWorldBlockLayer.CUTOUT_MIPPED, partialTicks, PASS, entity);
         this.mc.getTextureManager().getTexture(TextureMap.locationBlocksTexture).setBlurMipmap(false, false);
         renderBlockLayer(EnumWorldBlockLayer.CUTOUT, partialTicks, PASS, entity);
         this.mc.getTextureManager().getTexture(TextureMap.locationBlocksTexture).restoreLastBlurMipmap();
+        this.gpuTimer.end();
         GlStateManager.disableBlend();
         GlStateManager.shadeModel(GL11.GL_FLAT);
         GlStateManager.alphaFunc(GL11.GL_GREATER, 0.1f);
@@ -376,7 +410,9 @@ public class RenderSchematic extends RenderGlobal {
         this.profiler.endStartSection("translucent");
         GlStateManager.enableBlend();
         GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
+        this.gpuTimer.begin(GpuTimer.Pass.TRANSLUCENT, isMeasuring);
         renderBlockLayer(EnumWorldBlockLayer.TRANSLUCENT, partialTicks, PASS, entity);
+        this.gpuTimer.end();
         GlStateManager.disableBlend();
         GlStateManager.popMatrix();
         GlStateManager.depthMask(true);
@@ -530,6 +566,11 @@ public class RenderSchematic extends RenderGlobal {
         return String.format("E: %d/%d", this.countEntitiesRendered, this.countEntitiesTotal);
     }
 
+    /** Returns how much is sent to the GPU, and how long it takes to draw it. */
+    public String getDebugInfoGpu() {
+        return this.renderContainer.getDebugInfo() + ", " + this.gpuTimer.getDebugInfo();
+    }
+
     public String getDebugInfoTileEntities() {
         return String.format("TE: %d/%d", this.countTileEntitiesRendered, this.countTileEntitiesTotal);
     }
@@ -636,28 +677,39 @@ public class RenderSchematic extends RenderGlobal {
         this.profiler.endStartSection("rebuild");
         final Set<RenderChunk> set = this.chunksToUpdate;
         final Set<RenderOverlay> set1 = this.overlaysToUpdate;
-        this.chunksToUpdate = Sets.newLinkedHashSet();
-        this.overlaysToUpdate = Sets.newLinkedHashSet();
+        // Sections waiting for an update move to the front if they are visible. Usually there are none
+        final boolean hasChunks = !set.isEmpty();
+        final boolean hasOverlays = !set1.isEmpty();
+        if (hasChunks) {
+            this.chunksToUpdate = Sets.newLinkedHashSet();
+        }
+        if (hasOverlays) {
+            this.overlaysToUpdate = Sets.newLinkedHashSet();
+        }
 
         for (final ContainerLocalRenderInformation renderInfo : this.renderInfos) {
             final RenderChunk renderChunk = renderInfo.renderChunk;
             final RenderOverlay renderOverlay = renderInfo.renderOverlay;
 
-            if (renderChunk.isNeedsUpdate() || set.contains(renderChunk)) {
+            if (renderChunk.isNeedsUpdate() || hasChunks && set.contains(renderChunk)) {
                 this.displayListEntitiesDirty = true;
 
                 this.chunksToUpdate.add(renderChunk);
             }
 
-            if (renderOverlay.isNeedsUpdate() || set1.contains(renderOverlay)) {
+            if (renderOverlay.isNeedsUpdate() || hasOverlays && set1.contains(renderOverlay)) {
                 this.displayListEntitiesDirty = true;
 
                 this.overlaysToUpdate.add(renderOverlay);
             }
         }
 
-        this.chunksToUpdate.addAll(set);
-        this.overlaysToUpdate.addAll(set1);
+        if (hasChunks) {
+            this.chunksToUpdate.addAll(set);
+        }
+        if (hasOverlays) {
+            this.overlaysToUpdate.addAll(set1);
+        }
 
         if (Configuration.rendering.esp.getValue()) {
             // Tracers lead to blocks that are behind the player or other blocks, so those sections must be updated too
@@ -725,6 +777,16 @@ public class RenderSchematic extends RenderGlobal {
 
         // Sections are expected to be ordered from front to back
         renderInfoList.sort(Comparator.comparingDouble(renderInfo -> renderInfo.renderChunk.getPosition().distanceSq(posEye.getX() - 8, posEye.getY() - 8, posEye.getZ() - 8)));
+    }
+
+    private void updateDrawnInfos() {
+        this.drawnInfos.clear();
+        for (final ContainerLocalRenderInformation renderInfo : this.renderInfos) {
+            if (!renderInfo.renderChunk.getCompiledChunk().isEmpty()
+                    || renderInfo.renderOverlay != null && !renderInfo.renderOverlay.getCompiledChunk().isEmpty()) {
+                this.drawnInfos.add(renderInfo);
+            }
+        }
     }
 
     private void updateSchematicOverlays() {
@@ -817,7 +879,8 @@ public class RenderSchematic extends RenderGlobal {
                         this.renderDispatcher.updateTransparencyLater(renderInfo.renderChunk);
                     }
 
-                    if (renderInfo.renderOverlay.compiledChunk.isLayerStarted(layer) && overlayCount++ < 15) {
+                    // Overlays without a state did not have to be sorted in the first place
+                    if (renderInfo.renderOverlay.compiledChunk.getState() != null && overlayCount++ < 15) {
                         this.renderDispatcherOverlay.updateTransparencyLater(renderInfo.renderOverlay);
                     }
                 }
@@ -829,12 +892,12 @@ public class RenderSchematic extends RenderGlobal {
         this.profiler.startSection("filterempty");
         int count = 0;
         final boolean isTranslucent = layer == EnumWorldBlockLayer.TRANSLUCENT;
-        final int start = isTranslucent ? this.renderInfos.size() - 1 : 0;
-        final int end = isTranslucent ? -1 : this.renderInfos.size();
+        final int start = isTranslucent ? this.drawnInfos.size() - 1 : 0;
+        final int end = isTranslucent ? -1 : this.drawnInfos.size();
         final int step = isTranslucent ? -1 : 1;
 
         for (int index = start; index != end; index += step) {
-            final ContainerLocalRenderInformation renderInfo = this.renderInfos.get(index);
+            final ContainerLocalRenderInformation renderInfo = this.drawnInfos.get(index);
             final RenderChunk renderChunk = renderInfo.renderChunk;
             final RenderOverlay renderOverlay = renderInfo.renderOverlay;
 
@@ -849,7 +912,7 @@ public class RenderSchematic extends RenderGlobal {
             }
         }
 
-        this.profiler.endStartSection("render_" + layer);
+        this.profiler.endStartSection(LAYER_SECTIONS[layer.ordinal()]);
         renderBlockLayer(layer);
         this.profiler.endSection();
 

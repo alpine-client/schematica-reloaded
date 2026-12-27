@@ -27,7 +27,8 @@ public class SchematicRenderDispatcher extends ChunkRenderDispatcher {
         }
 
         if (renderChunk instanceof ArenaRenderChunk) {
-            ((ArenaRenderChunk) renderChunk).getSlot(layer).upload(buffer);
+            final ArenaRenderChunk section = (ArenaRenderChunk) renderChunk;
+            section.getSlot(layer).upload(buffer, section.getGroups(layer, compiledChunk));
         } else if (renderChunk instanceof RenderOverlayList) {
             uploadDisplayList(buffer, ((RenderOverlayList) renderChunk).getDisplayList(layer, compiledChunk), renderChunk);
         } else {

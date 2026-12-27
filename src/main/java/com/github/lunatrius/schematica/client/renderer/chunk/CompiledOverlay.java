@@ -13,6 +13,17 @@ public class CompiledOverlay extends CompiledChunk {
     /** Every highlighted block, as 4 bits for each of x, y and z in the section, followed by the type. */
     private int[] tracers = NO_TRACERS;
 
+    private QuadGroups groups = null;
+
+    /** Returns how the quads are grouped, or null if they are sorted by distance instead. */
+    public QuadGroups getGroups() {
+        return this.groups;
+    }
+
+    public void setGroups(final QuadGroups groups) {
+        this.groups = groups;
+    }
+
     /**
      * Collects the blocks to trace. They belong to the compiled section, so they are replaced or dropped along with it.
      *

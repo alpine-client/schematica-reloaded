@@ -19,16 +19,18 @@ final class OverlayMesher {
 
     /**
      * @param types the type of every block in the section, or null for nothing, with one block of padding on each side
+     * @param occluders whether each block, including the padding, hides the faces touching it
      */
-    static <T> void mesh(final T[][][] types, final FaceConsumer<T> consumer) {
+    static <T> void mesh(final T[][][] types, final boolean[][][] occluders, final FaceConsumer<T> consumer) {
         for (int axis = 0; axis < 3; axis++) {
-            meshSide(types, axis, -1, consumer);
-            meshSide(types, axis, 1, consumer);
+            meshSide(types, occluders, axis, -1, consumer);
+            meshSide(types, occluders, axis, 1, consumer);
         }
     }
 
     private static <T> void meshSide(
             final T[][][] types,
+            final boolean[][][] occluders,
             final int axis,
             final int direction,
             final FaceConsumer<T> consumer
@@ -42,7 +44,8 @@ final class OverlayMesher {
             for (int v = 0; v < SIZE; v++) {
                 for (int u = 0; u < SIZE; u++) {
                     final T type = get(types, axis, depth, u, v);
-                    final boolean visible = type != null && get(types, axis, depth + direction, u, v) != type;
+                    final boolean visible = type != null && get(types, axis, depth + direction, u, v) != type
+                            && !isOccluder(occluders, axis, depth + direction, u, v);
                     mask[v * SIZE + u] = visible ? type : null;
                     empty &= !visible;
                 }
@@ -108,6 +111,17 @@ final class OverlayMesher {
             return types[u + 1][depth + 1][v + 1];
         default:
             return types[u + 1][v + 1][depth + 1];
+        }
+    }
+
+    private static boolean isOccluder(final boolean[][][] occluders, final int axis, final int depth, final int u, final int v) {
+        switch (axis) {
+        case 0:
+            return occluders[depth + 1][u + 1][v + 1];
+        case 1:
+            return occluders[u + 1][depth + 1][v + 1];
+        default:
+            return occluders[u + 1][v + 1][depth + 1];
         }
     }
 

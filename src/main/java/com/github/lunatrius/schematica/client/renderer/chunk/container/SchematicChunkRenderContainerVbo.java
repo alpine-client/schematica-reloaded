@@ -1,6 +1,7 @@
 package com.github.lunatrius.schematica.client.renderer.chunk.container;
 
 import com.github.lunatrius.schematica.client.renderer.chunk.ArenaRenderChunk;
+import com.github.lunatrius.schematica.client.renderer.chunk.QuadGroups;
 import com.github.lunatrius.schematica.client.renderer.chunk.VertexArena;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
@@ -18,6 +19,8 @@ public class SchematicChunkRenderContainerVbo extends SchematicChunkRenderContai
     private final VertexArena overlayArena;
     private IntBuffer firsts = BufferUtils.createIntBuffer(256);
     private IntBuffer counts = BufferUtils.createIntBuffer(256);
+    private final QuadGroups.RangeConsumer addRange = this::addRange;
+    private int regionFirst;
 
     public SchematicChunkRenderContainerVbo(final VertexArena blockArena, final VertexArena overlayArena) {
         this.blockArena = blockArena;
@@ -44,14 +47,14 @@ public class SchematicChunkRenderContainerVbo extends SchematicChunkRenderContai
         }
     }
 
-    /** Draws sections in the given order, with a single call for as long as they are in the same buffer. */
+    /** Draws the visible parts of sections in the given order, with a single call for as long as they are in the same buffer. */
     private void render(
             final List<? extends RenderChunk> sections,
             final EnumWorldBlockLayer layer,
             final Runnable setupArrayPointers
     ) {
-        this.firsts = prepareBuffer(this.firsts, sections.size());
-        this.counts = prepareBuffer(this.counts, sections.size());
+        this.firsts = prepareBuffer(this.firsts, sections.size() * QuadGroups.MAX_RANGES);
+        this.counts = prepareBuffer(this.counts, sections.size() * QuadGroups.MAX_RANGES);
 
         GlStateManager.pushMatrix();
         translateToSchematic();
@@ -59,7 +62,7 @@ public class SchematicChunkRenderContainerVbo extends SchematicChunkRenderContai
         int bufferId = -1;
         for (final RenderChunk section : sections) {
             final VertexArena.Region region = ((ArenaRenderChunk) section).getSlot(layer).getRegion();
-            if (region == null) {
+            if (region == null || region.getCount() == 0) {
                 continue;
             }
 
@@ -70,14 +73,26 @@ public class SchematicChunkRenderContainerVbo extends SchematicChunkRenderContai
                 setupArrayPointers.run();
             }
 
-            this.firsts.put(region.getFirst());
-            this.counts.put(region.getCount());
+            this.totalVertices += region.getCount();
+            this.regionFirst = region.getFirst();
+            final QuadGroups groups = region.getGroups();
+            if (groups == null) {
+                addRange(0, region.getCount());
+            } else {
+                groups.addVisible(this.cameraX, this.cameraY, this.cameraZ, this.addRange);
+            }
         }
 
         draw();
         OpenGlHelper.glBindBuffer(OpenGlHelper.GL_ARRAY_BUFFER, 0);
         GlStateManager.popMatrix();
         GlStateManager.resetColor();
+    }
+
+    private void addRange(final int first, final int count) {
+        this.firsts.put(this.regionFirst + first);
+        this.counts.put(count);
+        this.drawnVertices += count;
     }
 
     private void draw() {

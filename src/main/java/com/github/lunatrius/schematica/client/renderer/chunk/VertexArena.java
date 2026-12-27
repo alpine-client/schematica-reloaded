@@ -49,14 +49,16 @@ public final class VertexArena {
             return this.region;
         }
 
-        public void upload(final WorldRenderer buffer) {
-            upload(buffer.getByteBuffer());
+        /** @param groups how the vertices are grouped, or null if they aren't */
+        public void upload(final WorldRenderer buffer, final QuadGroups groups) {
+            upload(buffer.getByteBuffer(), groups);
         }
 
-        void upload(final ByteBuffer vertices) {
+        void upload(final ByteBuffer vertices, final QuadGroups groups) {
             // Uploads that were already queued still run after the section is deleted
             if (!this.deleted) {
                 this.region = this.arena.upload(this.region, vertices);
+                this.region.groups = groups;
             }
         }
 
@@ -75,6 +77,7 @@ public final class VertexArena {
         private final int first;
         private final int capacity;
         private int count;
+        private QuadGroups groups = null;
 
         private Region(final Page page, final int first, final int capacity) {
             this.page = page;
@@ -92,6 +95,11 @@ public final class VertexArena {
 
         public int getCount() {
             return this.count;
+        }
+
+        /** Returns how the vertices are grouped, or null if they aren't. */
+        public QuadGroups getGroups() {
+            return this.groups;
         }
     }
 
