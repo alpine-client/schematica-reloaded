@@ -1,22 +1,75 @@
 package com.github.lunatrius.schematica.client.renderer.chunk.proxy;
 
+import com.github.lunatrius.core.util.math.MBlockPos;
 import com.github.lunatrius.schematica.client.renderer.SchematicRenderCache;
+import com.github.lunatrius.schematica.client.renderer.chunk.ArenaRenderChunk;
+import com.github.lunatrius.schematica.client.renderer.chunk.VertexArena;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
 import net.minecraft.client.renderer.RegionRenderCache;
 import net.minecraft.client.renderer.RenderGlobal;
+import net.minecraft.client.renderer.WorldRenderer;
 import net.minecraft.client.renderer.chunk.ChunkCompileTaskGenerator;
 import net.minecraft.client.renderer.chunk.CompiledChunk;
 import net.minecraft.client.renderer.chunk.RenderChunk;
 import net.minecraft.client.renderer.chunk.SetVisibility;
 import net.minecraft.util.BlockPos;
+import net.minecraft.util.EnumWorldBlockLayer;
 import net.minecraft.world.World;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 
 @ParametersAreNonnullByDefault
-public class SchematicRenderChunkVbo extends RenderChunk implements SchematicRenderChunk {
-    public SchematicRenderChunkVbo(final World world, final RenderGlobal renderGlobal, final BlockPos pos, final int index) {
+public class SchematicRenderChunkVbo extends RenderChunk implements SchematicRenderChunk, ArenaRenderChunk {
+    private final VertexArena.Slot[] slots = new VertexArena.Slot[EnumWorldBlockLayer.values().length];
+
+    public SchematicRenderChunkVbo(
+            final World world,
+            final RenderGlobal renderGlobal,
+            final BlockPos pos,
+            final int index,
+            final VertexArena arena
+    ) {
         super(world, renderGlobal, pos, index);
+
+        for (int i = 0; i < this.slots.length; i++) {
+            this.slots[i] = new VertexArena.Slot(arena);
+        }
+    }
+
+    @Override
+    public VertexArena.Slot getSlot(final EnumWorldBlockLayer layer) {
+        return this.slots[layer.ordinal()];
+    }
+
+    @Override
+    public void deleteGlResources() {
+        super.deleteGlResources();
+
+        for (final VertexArena.Slot slot : this.slots) {
+            slot.delete();
+        }
+    }
+
+    @Override
+    public void setPosition(final BlockPos pos) {
+        super.setPosition(pos);
+
+        // Nothing else marks sections that moved along with the player
+        setNeedsUpdate(true);
+    }
+
+    @Override
+    public void resortTransparency(
+            final float x,
+            final float y,
+            final float z,
+            final ChunkCompileTaskGenerator generator
+    ) {
+        final SchematicWorld schematic = (SchematicWorld) this.world;
+        if (schematic != null) {
+            final MBlockPos offset = schematic.position;
+            super.resortTransparency(x - offset.x, y - offset.y, z - offset.z, generator);
+        }
     }
 
     @Override
@@ -43,11 +96,35 @@ public class SchematicRenderChunkVbo extends RenderChunk implements SchematicRen
             generator.getLock().unlock();
         }
 
-        super.rebuildChunk(x, y, z, generator);
+        // The world is removed when this is deleted, which also cancels the task
+        final SchematicWorld schematic = (SchematicWorld) this.world;
+        if (schematic != null) {
+            // Translucent blocks are sorted by the distance to the player, who is not relative to the schematic yet
+            final MBlockPos offset = schematic.position;
+            super.rebuildChunk(x - offset.x, y - offset.y, z - offset.z, generator);
+        }
     }
 
     @Override
-    public RegionRenderCache createRegionRenderCache(final World world, final BlockPos from, final BlockPos to, final int subtract) {
+    public void preRenderBlocks(final WorldRenderer buffer, final BlockPos pos) {
+        super.preRenderBlocks(buffer, pos);
+
+        // Relative to the schematic instead of the section, so that all sections can be drawn with the same matrix
+        buffer.setTranslation(0.0, 0.0, 0.0);
+    }
+
+    @Override
+    public void multModelviewMatrix() {
+        // Would scale around the origin of the section, which the vertices are not relative to
+    }
+
+    @Override
+    public RegionRenderCache createRegionRenderCache(
+            final World world,
+            final BlockPos from,
+            final BlockPos to,
+            final int subtract
+    ) {
         return new SchematicRenderCache(world, from, to, subtract);
     }
 }

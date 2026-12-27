@@ -1,43 +1,96 @@
 package com.github.lunatrius.schematica.client.renderer.chunk.container;
 
-import com.github.lunatrius.schematica.client.renderer.chunk.overlay.RenderOverlay;
+import com.github.lunatrius.schematica.client.renderer.chunk.ArenaRenderChunk;
+import com.github.lunatrius.schematica.client.renderer.chunk.VertexArena;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.chunk.RenderChunk;
-import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
-import net.minecraft.client.renderer.vertex.VertexBuffer;
-import net.minecraft.client.renderer.vertex.VertexFormatElement;
 import net.minecraft.util.EnumWorldBlockLayer;
+import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL14;
 
+import java.nio.IntBuffer;
 import java.util.List;
 
 public class SchematicChunkRenderContainerVbo extends SchematicChunkRenderContainer {
-    @Override
-    public void renderChunkLayer(final EnumWorldBlockLayer layer) {
-        preRenderChunk();
+    private final VertexArena blockArena;
+    private final VertexArena overlayArena;
+    private IntBuffer firsts = BufferUtils.createIntBuffer(256);
+    private IntBuffer counts = BufferUtils.createIntBuffer(256);
 
-        if (this.initialized) {
-            for (final RenderChunk renderChunk : this.renderChunks) {
-                final VertexBuffer vertexbuffer = renderChunk.getVertexBufferByLayer(layer.ordinal());
-                GlStateManager.pushMatrix();
-                preRenderChunk(renderChunk);
-                renderChunk.multModelviewMatrix();
-                vertexbuffer.bindBuffer();
-                setupArrayPointers();
-                vertexbuffer.drawArrays(GL11.GL_QUADS);
-                GlStateManager.popMatrix();
-            }
-
-            OpenGlHelper.glBindBuffer(OpenGlHelper.GL_ARRAY_BUFFER, 0);
-            GlStateManager.resetColor();
-            this.renderChunks.clear();
-        }
-
-        postRenderChunk();
+    public SchematicChunkRenderContainerVbo(final VertexArena blockArena, final VertexArena overlayArena) {
+        this.blockArena = blockArena;
+        this.overlayArena = overlayArena;
     }
 
-    private void preRenderChunk() {
+    @Override
+    public void renderChunkLayer(final EnumWorldBlockLayer layer) {
+        if (this.initialized && !this.renderChunks.isEmpty()) {
+            preRenderBlocks();
+            render(this.renderChunks, layer, this::setupArrayPointersBlocks);
+            postRenderBlocks();
+            this.renderChunks.clear();
+        }
+    }
+
+    @Override
+    public void renderOverlay() {
+        if (this.initialized && !this.renderOverlays.isEmpty()) {
+            preRenderOverlay();
+            render(this.renderOverlays, EnumWorldBlockLayer.TRANSLUCENT, this::setupArrayPointersOverlay);
+            postRenderOverlay();
+            this.renderOverlays.clear();
+        }
+    }
+
+    /** Draws sections in the given order, with a single call for as long as they are in the same buffer. */
+    private void render(
+            final List<? extends RenderChunk> sections,
+            final EnumWorldBlockLayer layer,
+            final Runnable setupArrayPointers
+    ) {
+        this.firsts = prepareBuffer(this.firsts, sections.size());
+        this.counts = prepareBuffer(this.counts, sections.size());
+
+        GlStateManager.pushMatrix();
+        translateToSchematic();
+
+        int bufferId = -1;
+        for (final RenderChunk section : sections) {
+            final VertexArena.Region region = ((ArenaRenderChunk) section).getSlot(layer).getRegion();
+            if (region == null) {
+                continue;
+            }
+
+            if (region.getBufferId() != bufferId) {
+                draw();
+                bufferId = region.getBufferId();
+                OpenGlHelper.glBindBuffer(OpenGlHelper.GL_ARRAY_BUFFER, bufferId);
+                setupArrayPointers.run();
+            }
+
+            this.firsts.put(region.getFirst());
+            this.counts.put(region.getCount());
+        }
+
+        draw();
+        OpenGlHelper.glBindBuffer(OpenGlHelper.GL_ARRAY_BUFFER, 0);
+        GlStateManager.popMatrix();
+        GlStateManager.resetColor();
+    }
+
+    private void draw() {
+        if (this.firsts.position() > 0) {
+            this.firsts.flip();
+            this.counts.flip();
+            GL14.glMultiDrawArrays(GL11.GL_QUADS, this.firsts, this.counts);
+            this.firsts.clear();
+            this.counts.clear();
+        }
+    }
+
+    private void preRenderBlocks() {
         GL11.glEnableClientState(GL11.GL_VERTEX_ARRAY);
         OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
         GL11.glEnableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
@@ -47,63 +100,23 @@ public class SchematicChunkRenderContainerVbo extends SchematicChunkRenderContai
         GL11.glEnableClientState(GL11.GL_COLOR_ARRAY);
     }
 
-    private void postRenderChunk() {
-        final List<VertexFormatElement> elements = DefaultVertexFormats.BLOCK.getElements();
-
-        for (final VertexFormatElement element : elements) {
-            final VertexFormatElement.EnumUsage usage = element.getUsage();
-            final int index = element.getIndex();
-
-            switch (usage) {
-            case POSITION:
-                GL11.glDisableClientState(GL11.GL_VERTEX_ARRAY);
-                break;
-
-            case UV:
-                OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit + index);
-                GL11.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
-                OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
-                break;
-
-            case COLOR:
-                GL11.glDisableClientState(GL11.GL_COLOR_ARRAY);
-                GlStateManager.resetColor();
-                break;
-            }
-        }
-    }
-
-    private void setupArrayPointers() {
-        GL11.glVertexPointer(3, GL11.GL_FLOAT, 28, 0L);
-        GL11.glColorPointer(4, GL11.GL_UNSIGNED_BYTE, 28, 12L);
-        GL11.glTexCoordPointer(2, GL11.GL_FLOAT, 28, 16L);
+    private void postRenderBlocks() {
+        GL11.glDisableClientState(GL11.GL_VERTEX_ARRAY);
+        GL11.glDisableClientState(GL11.GL_COLOR_ARRAY);
         OpenGlHelper.setClientActiveTexture(OpenGlHelper.lightmapTexUnit);
-        GL11.glTexCoordPointer(2, GL11.GL_SHORT, 28, 24L);
+        GL11.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
         OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
+        GL11.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
     }
 
-    @Override
-    public void renderOverlay() {
-        if (this.initialized) {
-            preRenderOverlay();
-
-            for (final RenderOverlay renderOverlay : this.renderOverlays) {
-                final VertexBuffer vertexBuffer = renderOverlay.getVertexBufferByLayer(EnumWorldBlockLayer.TRANSLUCENT.ordinal());
-                GlStateManager.pushMatrix();
-                preRenderChunk(renderOverlay);
-                renderOverlay.multModelviewMatrix();
-                vertexBuffer.bindBuffer();
-                setupArrayPointersOverlay();
-                vertexBuffer.drawArrays(GL11.GL_QUADS);
-                GlStateManager.popMatrix();
-            }
-
-            OpenGlHelper.glBindBuffer(OpenGlHelper.GL_ARRAY_BUFFER, 0);
-            GlStateManager.resetColor();
-            this.renderOverlays.clear();
-
-            postRenderOverlay();
-        }
+    private void setupArrayPointersBlocks() {
+        final int stride = this.blockArena.getStride();
+        GL11.glVertexPointer(3, GL11.GL_FLOAT, stride, 0L);
+        GL11.glColorPointer(4, GL11.GL_UNSIGNED_BYTE, stride, 12L);
+        GL11.glTexCoordPointer(2, GL11.GL_FLOAT, stride, 16L);
+        OpenGlHelper.setClientActiveTexture(OpenGlHelper.lightmapTexUnit);
+        GL11.glTexCoordPointer(2, GL11.GL_SHORT, stride, 24L);
+        OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
     }
 
     private void preRenderOverlay() {
@@ -117,7 +130,8 @@ public class SchematicChunkRenderContainerVbo extends SchematicChunkRenderContai
     }
 
     private void setupArrayPointersOverlay() {
-        GL11.glVertexPointer(3, GL11.GL_FLOAT, 16, 0);
-        GL11.glColorPointer(4, GL11.GL_UNSIGNED_BYTE, 16, 12);
+        final int stride = this.overlayArena.getStride();
+        GL11.glVertexPointer(3, GL11.GL_FLOAT, stride, 0L);
+        GL11.glColorPointer(4, GL11.GL_UNSIGNED_BYTE, stride, 12L);
     }
 }

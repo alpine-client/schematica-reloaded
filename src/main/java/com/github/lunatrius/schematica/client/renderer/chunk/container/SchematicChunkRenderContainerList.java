@@ -6,38 +6,57 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.chunk.ListedRenderChunk;
 import net.minecraft.client.renderer.chunk.RenderChunk;
 import net.minecraft.util.EnumWorldBlockLayer;
+import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 
+import java.nio.IntBuffer;
+
 public class SchematicChunkRenderContainerList extends SchematicChunkRenderContainer {
+    private IntBuffer displayLists = BufferUtils.createIntBuffer(256);
+
     @Override
     public void renderChunkLayer(final EnumWorldBlockLayer layer) {
-        if (this.initialized) {
+        if (this.initialized && !this.renderChunks.isEmpty()) {
+            this.displayLists = prepareBuffer(this.displayLists, this.renderChunks.size());
+
             for (final RenderChunk renderChunk : this.renderChunks) {
-                final ListedRenderChunk listedRenderChunk = (ListedRenderChunk) renderChunk;
-                GlStateManager.pushMatrix();
-                preRenderChunk(renderChunk);
-                GL11.glCallList(listedRenderChunk.getDisplayList(layer, listedRenderChunk.getCompiledChunk()));
-                GlStateManager.popMatrix();
+                addDisplayList(((ListedRenderChunk) renderChunk)
+                        .getDisplayList(layer, renderChunk.getCompiledChunk()));
             }
 
-            GlStateManager.resetColor();
+            render();
             this.renderChunks.clear();
         }
     }
 
     @Override
     public void renderOverlay() {
-        if (this.initialized) {
-            for (final RenderOverlay renderOverlay : this.renderOverlays) {
-                final RenderOverlayList renderOverlayList = (RenderOverlayList) renderOverlay;
-                GlStateManager.pushMatrix();
-                preRenderChunk(renderOverlay);
-                GL11.glCallList(renderOverlayList.getDisplayList(EnumWorldBlockLayer.TRANSLUCENT, renderOverlayList.getCompiledChunk()));
-                GlStateManager.popMatrix();
-            }
-        }
+        if (this.initialized && !this.renderOverlays.isEmpty()) {
+            this.displayLists = prepareBuffer(this.displayLists, this.renderOverlays.size());
 
+            for (final RenderOverlay renderOverlay : this.renderOverlays) {
+                addDisplayList(((RenderOverlayList) renderOverlay)
+                        .getDisplayList(EnumWorldBlockLayer.TRANSLUCENT, renderOverlay.getCompiledChunk()));
+            }
+
+            render();
+            this.renderOverlays.clear();
+        }
+    }
+
+    private void addDisplayList(final int displayList) {
+        if (displayList != -1) {
+            this.displayLists.put(displayList);
+        }
+    }
+
+    private void render() {
+        this.displayLists.flip();
+
+        GlStateManager.pushMatrix();
+        translateToSchematic();
+        GL11.glCallLists(this.displayLists);
+        GlStateManager.popMatrix();
         GlStateManager.resetColor();
-        this.renderOverlays.clear();
     }
 }

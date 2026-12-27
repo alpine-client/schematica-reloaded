@@ -1,15 +1,13 @@
 package com.github.lunatrius.schematica.client.renderer.chunk.overlay;
 
-import com.github.lunatrius.core.client.renderer.GeometryMasks;
 import com.github.lunatrius.core.client.renderer.GeometryTessellator;
+import com.github.lunatrius.core.util.math.MBlockPos;
 import com.github.lunatrius.schematica.client.renderer.chunk.CompiledOverlay;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
 import com.github.lunatrius.schematica.config.Configuration;
-import com.github.lunatrius.schematica.handler.client.EspHandler;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.renderer.WorldRenderer;
 import net.minecraft.client.renderer.chunk.ChunkCompileTaskGenerator;
@@ -17,14 +15,13 @@ import net.minecraft.client.renderer.chunk.CompiledChunk;
 import net.minecraft.client.renderer.chunk.RenderChunk;
 import net.minecraft.client.renderer.chunk.VisGraph;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
-import net.minecraft.client.renderer.vertex.VertexBuffer;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.EnumWorldBlockLayer;
 import net.minecraft.world.ChunkCache;
 import net.minecraft.world.World;
 import org.lwjgl.opengl.GL11;
 
-public class RenderOverlay extends RenderChunk {
+public abstract class RenderOverlay extends RenderChunk {
     public enum BlockType {
         /** Purple - a block that is present in the world but not the schematic */
         EXTRA_BLOCK(0xBF00BF),
@@ -42,16 +39,30 @@ public class RenderOverlay extends RenderChunk {
         }
     }
 
-    private final VertexBuffer vertexBuffer;
-
     public RenderOverlay(final World world, final RenderGlobal renderGlobal, final BlockPos pos, final int index) {
         super(world, renderGlobal, pos, index);
-        this.vertexBuffer = OpenGlHelper.useVbo() ? new VertexBuffer(DefaultVertexFormats.POSITION_COLOR) : null;
     }
 
     @Override
-    public VertexBuffer getVertexBufferByLayer(final int layer) {
-        return this.vertexBuffer;
+    public void setPosition(final BlockPos pos) {
+        super.setPosition(pos);
+
+        // Nothing else marks sections that moved along with the player
+        setNeedsUpdate(true);
+    }
+
+    @Override
+    public void resortTransparency(
+            final float x,
+            final float y,
+            final float z,
+            final ChunkCompileTaskGenerator generator
+    ) {
+        final SchematicWorld schematic = (SchematicWorld) this.world;
+        if (schematic != null) {
+            final MBlockPos offset = schematic.position;
+            super.resortTransparency(x - offset.x, y - offset.y, z - offset.z, generator);
+        }
     }
 
     @Override
@@ -90,8 +101,6 @@ public class RenderOverlay extends RenderChunk {
 
             final EnumWorldBlockLayer layer = EnumWorldBlockLayer.TRANSLUCENT;
             final WorldRenderer buffer = generator.getRegionRenderCacheBuilder().getWorldRendererByLayer(layer);
-
-            GeometryTessellator.setStaticDelta(Configuration.rendering.blockDelta.getValue());
 
             // Elements in this array may be null, indicating that nothing should be rendered (or out of bounds)
             // 18 elements to provide padding on both sides (this padding is not rendered).
@@ -136,95 +145,43 @@ public class RenderOverlay extends RenderChunk {
                         types[secX][secY][secZ] = BlockType.MISSING_BLOCK;
                     }
                 }
-
-                if (types[secX][secY][secZ] != null) {
-                    EspHandler.INSTANCE.add(new BlockPos(mcPos), types[secX][secY][secZ]);
-                }
             }
+
+            compiledOverlay.setTracers(types);
 
             // Draw the type array (but not the padding)
-            for (final BlockPos.MutableBlockPos pos : BlockPos.getAllInBoxMutable(from, to)) {
-                int secX = pos.getX() - fromEx.getX();
-                int secY = pos.getY() - fromEx.getY();
-                int secZ = pos.getZ() - fromEx.getZ();
-
-                BlockType type = types[secX][secY][secZ];
-
-                if (type != null) {
-                    if (!compiledOverlay.isLayerStarted(layer)) {
-                        compiledOverlay.setLayerStarted(layer);
-                        preRenderBlocks(buffer, from);
-                    }
-
-                    int sides = getSides(types, secX, secY, secZ);
-                    GeometryTessellator.drawCuboid(buffer, pos, sides, 0x3F000000 | type.color);
-                    compiledOverlay.setLayerUsed(layer);
+            final double delta = Configuration.rendering.blockDelta.getValue();
+            OverlayMesher.mesh(types, (type, side, x0, y0, z0, x1, y1, z1) -> {
+                if (!compiledOverlay.isLayerStarted(layer)) {
+                    compiledOverlay.setLayerStarted(layer);
+                    preRenderBlocks(buffer, from);
                 }
-            }
+
+                GeometryTessellator.drawQuads(buffer,
+                        from.getX() + x0 - delta, from.getY() + y0 - delta, from.getZ() + z0 - delta,
+                        from.getX() + x1 + 1 + delta, from.getY() + y1 + 1 + delta, from.getZ() + z1 + 1 + delta,
+                        side, 0x3F000000 | type.color);
+                compiledOverlay.setLayerUsed(layer);
+            });
 
             if (compiledOverlay.isLayerStarted(layer)) {
-                postRenderBlocks(layer, x, y, z, buffer, compiledOverlay);
+                postRenderBlocks(layer, x - schematic.position.x, y - schematic.position.y,
+                        z - schematic.position.z, buffer, compiledOverlay);
             }
         }
 
         compiledOverlay.setVisibility(visgraph.computeVisibility());
     }
 
-    private int getSides(final BlockType[][][] types, final int x, final int y, final int z) {
-        // The padding cannot be rendered (it lacks neighbors)
-        if (!(x > 0 && x < 17)) {
-            throw new IndexOutOfBoundsException("x cannot be in padding: " + x);
-        }
-        if (!(y > 0 && y < 17)) {
-            throw new IndexOutOfBoundsException("y cannot be in padding: " + y);
-        }
-        if (!(z > 0 && z < 17)) {
-            throw new IndexOutOfBoundsException("z cannot be in padding: " + z);
-        }
-
-        int sides = 0;
-
-        final BlockType type = types[x][y][z];
-
-        if (types[x][y - 1][z] != type) {
-            sides |= GeometryMasks.Quad.DOWN;
-        }
-
-        if (types[x][y + 1][z] != type) {
-            sides |= GeometryMasks.Quad.UP;
-        }
-
-        if (types[x][y][z - 1] != type) {
-            sides |= GeometryMasks.Quad.NORTH;
-        }
-
-        if (types[x][y][z + 1] != type) {
-            sides |= GeometryMasks.Quad.SOUTH;
-        }
-
-        if (types[x - 1][y][z] != type) {
-            sides |= GeometryMasks.Quad.WEST;
-        }
-
-        if (types[x + 1][y][z] != type) {
-            sides |= GeometryMasks.Quad.EAST;
-        }
-
-        return sides;
-    }
-
     @Override
     public void preRenderBlocks(final WorldRenderer buffer, final BlockPos pos) {
         buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-        buffer.setTranslation(-pos.getX(), -pos.getY(), -pos.getZ());
+        // Relative to the schematic instead of the section, so that all sections can be drawn with the same matrix
+        buffer.setTranslation(0.0, 0.0, 0.0);
     }
 
     @Override
-    public void deleteGlResources() {
-        super.deleteGlResources();
-
-        if (this.vertexBuffer != null) {
-            this.vertexBuffer.deleteGlBuffers();
-        }
+    public void multModelviewMatrix() {
+        // Would scale around the origin of the section, which the vertices are not relative to
     }
 }

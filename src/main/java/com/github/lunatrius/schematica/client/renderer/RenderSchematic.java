@@ -4,19 +4,20 @@ import com.github.lunatrius.core.client.renderer.GeometryMasks;
 import com.github.lunatrius.core.client.renderer.GeometryTessellator;
 import com.github.lunatrius.core.util.math.MBlockPos;
 import com.github.lunatrius.core.util.vector.Vector3d;
-import com.github.lunatrius.schematica.client.renderer.chunk.OverlayRenderDispatcher;
+import com.github.lunatrius.schematica.client.renderer.chunk.SchematicRenderDispatcher;
+import com.github.lunatrius.schematica.client.renderer.chunk.VertexArena;
 import com.github.lunatrius.schematica.client.renderer.chunk.container.SchematicChunkRenderContainer;
 import com.github.lunatrius.schematica.client.renderer.chunk.container.SchematicChunkRenderContainerList;
 import com.github.lunatrius.schematica.client.renderer.chunk.container.SchematicChunkRenderContainerVbo;
 import com.github.lunatrius.schematica.client.renderer.chunk.overlay.ISchematicRenderChunkFactory;
 import com.github.lunatrius.schematica.client.renderer.chunk.overlay.RenderOverlay;
 import com.github.lunatrius.schematica.client.renderer.chunk.overlay.RenderOverlayList;
+import com.github.lunatrius.schematica.client.renderer.chunk.overlay.RenderOverlayVbo;
 import com.github.lunatrius.schematica.client.renderer.chunk.proxy.SchematicRenderChunkList;
 import com.github.lunatrius.schematica.client.renderer.chunk.proxy.SchematicRenderChunkVbo;
 import com.github.lunatrius.schematica.client.renderer.shader.ShaderProgram;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
 import com.github.lunatrius.schematica.config.Configuration;
-import com.github.lunatrius.schematica.handler.client.EspHandler;
 import com.github.lunatrius.schematica.platform.Platform;
 import com.github.lunatrius.schematica.proxy.ClientProxy;
 import com.google.common.collect.Lists;
@@ -32,6 +33,7 @@ import net.minecraft.client.renderer.chunk.VisGraph;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.culling.ICamera;
 import net.minecraft.client.renderer.entity.RenderManager;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.client.resources.IResourceManager;
@@ -48,6 +50,7 @@ import org.lwjgl.util.vector.Vector3f;
 import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.Iterator;
 import java.util.LinkedList;
@@ -64,6 +67,10 @@ public class RenderSchematic extends RenderGlobal {
     public static final int CHUNKS = CHUNKS_XZ * CHUNKS_XZ * CHUNKS_Y;
     public static final int PASS = 2;
 
+    private static final EnumFacing[] SIDES = EnumFacing.values();
+    /** How long uploading and scheduling sections may take each frame, separately for blocks and overlays. */
+    private static final long UPDATE_BUDGET_NANOS = 2_000_000L;
+
     private static final ShaderProgram SHADER_ALPHA = new ShaderProgram("schematica", null, "shaders/alpha.frag");
     private static final Vector3d PLAYER_POSITION_OFFSET = new Vector3d();
     private final Minecraft mc;
@@ -73,8 +80,10 @@ public class RenderSchematic extends RenderGlobal {
     private SchematicWorld world;
     private Set<RenderChunk> chunksToUpdate = Sets.newLinkedHashSet();
     private Set<RenderOverlay> overlaysToUpdate = Sets.newLinkedHashSet();
-    private List<ContainerLocalRenderInformation> renderInfos = Lists.newArrayListWithCapacity(CHUNKS);
+    private final List<ContainerLocalRenderInformation> renderInfos = Lists.newArrayList();
     private ViewFrustumOverlay viewFrustum = null;
+    /** The overlays of all sections around the player that are part of the schematic. */
+    private final List<RenderOverlay> schematicOverlays = Lists.newArrayList();
     private double frustumUpdatePosX = Double.MIN_VALUE;
     private double frustumUpdatePosY = Double.MIN_VALUE;
     private double frustumUpdatePosZ = Double.MIN_VALUE;
@@ -87,7 +96,7 @@ public class RenderSchematic extends RenderGlobal {
     private double lastViewEntityPitch = Double.MIN_VALUE;
     private double lastViewEntityYaw = Double.MIN_VALUE;
     private ChunkRenderDispatcher renderDispatcher = null;
-    private OverlayRenderDispatcher renderDispatcherOverlay = null;
+    private ChunkRenderDispatcher renderDispatcherOverlay = null;
     private SchematicChunkRenderContainer renderContainer;
     private int renderDistanceChunks = -1;
     private int countEntitiesTotal;
@@ -100,6 +109,9 @@ public class RenderSchematic extends RenderGlobal {
     private double prevRenderSortY;
     private double prevRenderSortZ;
     private boolean displayListEntitiesDirty = true;
+    /** The block that {@link #visibleSides} was calculated for, or null if it has to be calculated again. */
+    private BlockPos visibleSidesPos = null;
+    private Set<EnumFacing> visibleSides = EnumSet.noneOf(EnumFacing.class);
     private int frameCount = 0;
 
     public RenderSchematic(final Minecraft minecraft) {
@@ -120,16 +132,18 @@ public class RenderSchematic extends RenderGlobal {
     }
 
     private void initVbo() {
-        this.renderContainer = new SchematicChunkRenderContainerVbo();
+        final VertexArena blockArena = new VertexArena(DefaultVertexFormats.BLOCK.getNextOffset());
+        final VertexArena overlayArena = new VertexArena(DefaultVertexFormats.POSITION_COLOR.getNextOffset());
+        this.renderContainer = new SchematicChunkRenderContainerVbo(blockArena, overlayArena);
         this.renderChunkFactory = new ISchematicRenderChunkFactory() {
             @Override
             public RenderChunk makeRenderChunk(final World world, final RenderGlobal renderGlobal, final BlockPos pos, final int index) {
-                return new SchematicRenderChunkVbo(world, renderGlobal, pos, index);
+                return new SchematicRenderChunkVbo(world, renderGlobal, pos, index, blockArena);
             }
 
             @Override
             public RenderOverlay makeRenderOverlay(final World world, final RenderGlobal renderGlobal, final BlockPos pos, final int index) {
-                return new RenderOverlay(world, renderGlobal, pos, index);
+                return new RenderOverlayVbo(world, renderGlobal, pos, index, overlayArena);
             }
         };
     }
@@ -177,8 +191,6 @@ public class RenderSchematic extends RenderGlobal {
             this.world.removeWorldAccess(this);
         }
 
-        EspHandler.INSTANCE.refresh();
-
         this.frustumUpdatePosX = Double.MIN_VALUE;
         this.frustumUpdatePosY = Double.MIN_VALUE;
         this.frustumUpdatePosZ = Double.MIN_VALUE;
@@ -201,6 +213,7 @@ public class RenderSchematic extends RenderGlobal {
             }
 
             this.viewFrustum = null;
+            this.schematicOverlays.clear();
 
             if (this.renderDispatcher != null) {
                 this.renderDispatcher.stopChunkUpdates();
@@ -257,8 +270,7 @@ public class RenderSchematic extends RenderGlobal {
             GL20.glUniform1f(GL20.glGetUniformLocation(SHADER_ALPHA.getProgram(), "alpha_multiplier"), Configuration.rendering.alphaModifier.getValue().floatValue());
         }
 
-        final int fps = Math.max(Minecraft.getDebugFPS(), 30);
-        renderWorld(partialTicks, System.nanoTime() + 1000000000 / fps);
+        renderWorld(partialTicks);
 
         if (OpenGlHelper.shadersSupported && Configuration.rendering.enableAlpha.getValue()) {
             GL20.glUseProgram(0);
@@ -303,7 +315,7 @@ public class RenderSchematic extends RenderGlobal {
         GlStateManager.enableTexture2D();
     }
 
-    private void renderWorld(final float partialTicks, final long finishTimeNano) {
+    private void renderWorld(final float partialTicks) {
         GlStateManager.enableCull();
         this.profiler.endStartSection("culling");
         final Frustum frustum = new Frustum();
@@ -324,7 +336,7 @@ public class RenderSchematic extends RenderGlobal {
         setupTerrain(entity, partialTicks, frustum, this.frameCount++, isInsideWorld(x, y, z));
 
         this.profiler.endStartSection("updatechunks");
-        updateChunks(finishTimeNano / 2);
+        updateChunks(System.nanoTime() + UPDATE_BUDGET_NANOS);
 
         this.profiler.endStartSection("terrain");
         GlStateManager.matrixMode(GL11.GL_MODELVIEW);
@@ -384,7 +396,6 @@ public class RenderSchematic extends RenderGlobal {
     }
 
     public void refresh() {
-        EspHandler.INSTANCE.refresh();
         loadRenderers();
     }
 
@@ -392,14 +403,15 @@ public class RenderSchematic extends RenderGlobal {
     public void loadRenderers() {
         if (this.world != null) {
             if (this.renderDispatcher == null) {
-                this.renderDispatcher = new ChunkRenderDispatcher();
+                this.renderDispatcher = new SchematicRenderDispatcher();
             }
 
             if (this.renderDispatcherOverlay == null) {
-                this.renderDispatcherOverlay = new OverlayRenderDispatcher();
+                this.renderDispatcherOverlay = new SchematicRenderDispatcher();
             }
 
             this.displayListEntitiesDirty = true;
+            this.visibleSidesPos = null;
             this.renderDistanceChunks = Configuration.rendering.renderDistance.getValue();
             final boolean vbo = this.vboEnabled;
             this.vboEnabled = OpenGlHelper.useVbo();
@@ -420,6 +432,7 @@ public class RenderSchematic extends RenderGlobal {
             final double posX = PLAYER_POSITION_OFFSET.x;
             final double posZ = PLAYER_POSITION_OFFSET.z;
             this.viewFrustum.updateChunkPositions(posX, posZ);
+            updateSchematicOverlays();
         }
     }
 
@@ -548,6 +561,7 @@ public class RenderSchematic extends RenderGlobal {
             this.frustumUpdatePosChunkY = chunkCoordY;
             this.frustumUpdatePosChunkZ = chunkCoordZ;
             this.viewFrustum.updateChunkPositions(posX, posZ);
+            updateSchematicOverlays();
         }
 
         this.profiler.endStartSection("renderlistcamera");
@@ -568,40 +582,22 @@ public class RenderSchematic extends RenderGlobal {
         this.profiler.endStartSection("update");
         if (this.displayListEntitiesDirty) {
             this.displayListEntitiesDirty = false;
-            this.renderInfos = Lists.newArrayListWithCapacity(CHUNKS);
+            this.renderInfos.clear();
 
             final LinkedList<ContainerLocalRenderInformation> renderInfoList = Lists.newLinkedList();
             boolean renderChunksMany = this.mc.renderChunksMany;
 
-            if (renderChunkCurrent == null) {
-                final int chunkY = posEye.getY() > 0 ? 248 : 8;
-
-                for (int chunkX = -this.renderDistanceChunks; chunkX <= this.renderDistanceChunks; chunkX++) {
-                    for (int chunkZ = -this.renderDistanceChunks; chunkZ <= this.renderDistanceChunks; chunkZ++) {
-                        final BlockPos pos = new BlockPos((chunkX << 4) + 8, chunkY, (chunkZ << 4) + 8);
-                        final RenderChunk renderChunk = this.viewFrustum.getRenderChunk(pos);
-                        final RenderOverlay renderOverlay = this.viewFrustum.getRenderOverlay(pos);
-
-                        if (renderChunk != null && camera.isBoundingBoxInFrustum(renderChunk.boundingBox)) {
-                            renderChunk.setFrameIndex(frameCount);
-                            renderOverlay.setFrameIndex(frameCount);
-                            renderInfoList.add(new ContainerLocalRenderInformation(renderChunk, renderOverlay, null, 0));
-                        }
-                    }
-                }
+            if (renderChunkCurrent == null || isOutsideSchematic(renderChunkCurrent.getPosition())) {
+                addEntrySections(renderInfoList, posEye, camera, frameCount);
             } else {
-                boolean add = false;
                 final ContainerLocalRenderInformation renderInfo = new ContainerLocalRenderInformation(renderChunkCurrent, renderOverlayCurrent, null, 0);
                 final Set<EnumFacing> visibleSides = getVisibleSides(posEye);
 
+                boolean add = visibleSides.isEmpty();
                 if (visibleSides.size() == 1) {
                     final Vector3f viewVector = getViewVector(viewEntity, partialTicks);
                     final EnumFacing facing = EnumFacing.getFacingFromVector(viewVector.x, viewVector.y, viewVector.z).getOpposite();
-                    visibleSides.remove(facing);
-                }
-
-                if (visibleSides.isEmpty()) {
-                    add = true;
+                    add = visibleSides.contains(facing);
                 }
 
                 if (add && !playerSpectator) {
@@ -621,15 +617,13 @@ public class RenderSchematic extends RenderGlobal {
             while (!renderInfoList.isEmpty()) {
                 final ContainerLocalRenderInformation renderInfo = renderInfoList.poll();
                 final RenderChunk renderChunk = renderInfo.renderChunk;
-                final EnumFacing facing = renderInfo.facing;
                 this.renderInfos.add(renderInfo);
 
-                for (final EnumFacing side : EnumFacing.values()) {
+                for (final EnumFacing side : SIDES) {
                     final RenderChunk neighborRenderChunk = getNeighborRenderChunk(posEye, renderChunk, side);
-                    final RenderOverlay neighborRenderOverlay = getNeighborRenderOverlay(posEye, renderChunk, side);
 
-                    if ((!renderChunksMany || !renderInfo.setFacing.contains(side.getOpposite())) && (!renderChunksMany || facing == null || renderChunk.getCompiledChunk().isVisible(facing.getOpposite(), side)) && neighborRenderChunk != null && neighborRenderChunk.setFrameIndex(frameCount) && camera.isBoundingBoxInFrustum(neighborRenderChunk.boundingBox)) {
-                        final ContainerLocalRenderInformation renderInfoNext = new ContainerLocalRenderInformation(neighborRenderChunk, neighborRenderOverlay, side, renderInfo.counter + 1);
+                    if ((!renderChunksMany || !renderInfo.setFacing.contains(side.getOpposite())) && (!renderChunksMany || renderInfo.canPassTo(side)) && neighborRenderChunk != null && neighborRenderChunk.setFrameIndex(frameCount) && camera.isBoundingBoxInFrustum(neighborRenderChunk.boundingBox)) {
+                        final ContainerLocalRenderInformation renderInfoNext = new ContainerLocalRenderInformation(neighborRenderChunk, this.viewFrustum.getRenderOverlay(neighborRenderChunk.getPosition()), side, renderInfo.counter + 1);
                         renderInfoNext.setFacing.addAll(renderInfo.setFacing);
                         renderInfoNext.setFacing.add(side);
                         renderInfoList.add(renderInfoNext);
@@ -664,10 +658,107 @@ public class RenderSchematic extends RenderGlobal {
 
         this.chunksToUpdate.addAll(set);
         this.overlaysToUpdate.addAll(set1);
+
+        if (Configuration.rendering.esp.getValue()) {
+            // Tracers lead to blocks that are behind the player or other blocks, so those sections must be updated too
+            for (final RenderOverlay renderOverlay : this.schematicOverlays) {
+                if (renderOverlay.isNeedsUpdate()) {
+                    this.overlaysToUpdate.add(renderOverlay);
+                }
+            }
+        }
         this.profiler.endSection();
     }
 
+    /**
+     * Adds the sections through which the schematic can be seen from outside of it.
+     * <p>
+     * There is nothing around the schematic that could block the view, so this does not have to search for a way there.
+     */
+    private void addEntrySections(final List<ContainerLocalRenderInformation> renderInfoList, final BlockPos posEye, final ICamera camera, final int frameCount) {
+        final int eyeX = posEye.getX() >> 4;
+        final int eyeY = posEye.getY() >> 4;
+        final int eyeZ = posEye.getZ() >> 4;
+        final int lastX = (this.world.getWidth() - 1) >> 4;
+        final int lastY = Math.min(this.world.getHeight() - 1, 255) >> 4;
+        final int lastZ = (this.world.getLength() - 1) >> 4;
+
+        for (final RenderOverlay renderOverlay : this.schematicOverlays) {
+            final BlockPos pos = renderOverlay.getPosition();
+            final int x = pos.getX() >> 4;
+            final int y = pos.getY() >> 4;
+            final int z = pos.getZ() >> 4;
+
+            // The directions in which the view enters the schematic
+            final Set<EnumFacing> entries = EnumSet.noneOf(EnumFacing.class);
+            if (x == 0 && eyeX < 0) {
+                entries.add(EnumFacing.EAST);
+            }
+            if (x == lastX && eyeX > lastX) {
+                entries.add(EnumFacing.WEST);
+            }
+            if (y == 0 && eyeY < 0) {
+                entries.add(EnumFacing.UP);
+            }
+            if (y == lastY && eyeY > lastY) {
+                entries.add(EnumFacing.DOWN);
+            }
+            if (z == 0 && eyeZ < 0) {
+                entries.add(EnumFacing.SOUTH);
+            }
+            if (z == lastZ && eyeZ > lastZ) {
+                entries.add(EnumFacing.NORTH);
+            }
+
+            if (entries.isEmpty() || !isInRenderDistance(posEye, pos)) {
+                continue;
+            }
+
+            final RenderChunk renderChunk = this.viewFrustum.getRenderChunk(pos);
+            if (renderChunk != null && camera.isBoundingBoxInFrustum(renderChunk.boundingBox)) {
+                renderChunk.setFrameIndex(frameCount);
+                final ContainerLocalRenderInformation renderInfo = new ContainerLocalRenderInformation(renderChunk, renderOverlay, null, 0);
+                renderInfo.setFacing.addAll(entries);
+                renderInfoList.add(renderInfo);
+            }
+        }
+
+        // Sections are expected to be ordered from front to back
+        renderInfoList.sort(Comparator.comparingDouble(renderInfo -> renderInfo.renderChunk.getPosition().distanceSq(posEye.getX() - 8, posEye.getY() - 8, posEye.getZ() - 8)));
+    }
+
+    private void updateSchematicOverlays() {
+        this.schematicOverlays.clear();
+        for (final RenderOverlay renderOverlay : this.viewFrustum.renderOverlays) {
+            if (!isOutsideSchematic(renderOverlay.getPosition())) {
+                this.schematicOverlays.add(renderOverlay);
+            }
+        }
+    }
+
+    /** Returns the overlays of all schematic sections around the player, which may be empty or not compiled yet. */
+    public List<RenderOverlay> getSchematicOverlays() {
+        return this.schematicOverlays;
+    }
+
+    private boolean isOutsideSchematic(final BlockPos sectionPos) {
+        final int x = sectionPos.getX();
+        final int y = sectionPos.getY();
+        final int z = sectionPos.getZ();
+        return x < 0 || y < 0 || z < 0 || x >= this.world.getWidth() || y >= this.world.getHeight() || z >= this.world.getLength();
+    }
+
+    /** Returns the sides of the section that can be seen from a block in it. The result must not be modified. */
     private Set<EnumFacing> getVisibleSides(final BlockPos pos) {
+        if (!pos.equals(this.visibleSidesPos)) {
+            this.visibleSides = calculateVisibleSides(pos);
+            this.visibleSidesPos = pos;
+        }
+
+        return this.visibleSides;
+    }
+
+    private Set<EnumFacing> calculateVisibleSides(final BlockPos pos) {
         final VisGraph visgraph = new VisGraph();
         final BlockPos posChunk = new BlockPos(pos.getX() & ~0xF, pos.getY() & ~0xF, pos.getZ() & ~0xF);
 
@@ -680,38 +771,19 @@ public class RenderSchematic extends RenderGlobal {
         return visgraph.func_178609_b(pos);
     }
 
+    /** Returns the next section of the schematic on the given side, or null if there is none in range. */
     private RenderChunk getNeighborRenderChunk(final BlockPos posEye, final RenderChunk renderChunkBase, final EnumFacing side) {
         final BlockPos offset = renderChunkBase.getBlockPosOffset16(side);
-        if (MathHelper.abs(posEye.getX() - offset.getX()) > this.renderDistanceChunks * 16) {
-            return null;
-        }
-
-        if (offset.getY() < 0 || offset.getY() >= 256) {
-            return null;
-        }
-
-        if (MathHelper.abs(posEye.getZ() - offset.getZ()) > this.renderDistanceChunks * 16) {
+        if (offset.getY() >= 256 || isOutsideSchematic(offset) || !isInRenderDistance(posEye, offset)) {
             return null;
         }
 
         return this.viewFrustum.getRenderChunk(offset);
     }
 
-    private RenderOverlay getNeighborRenderOverlay(final BlockPos posEye, final RenderChunk renderChunkBase, final EnumFacing side) {
-        final BlockPos offset = renderChunkBase.getBlockPosOffset16(side);
-        if (MathHelper.abs(posEye.getX() - offset.getX()) > this.renderDistanceChunks * 16) {
-            return null;
-        }
-
-        if (offset.getY() < 0 || offset.getY() >= 256) {
-            return null;
-        }
-
-        if (MathHelper.abs(posEye.getZ() - offset.getZ()) > this.renderDistanceChunks * 16) {
-            return null;
-        }
-
-        return this.viewFrustum.getRenderOverlay(offset);
+    private boolean isInRenderDistance(final BlockPos posEye, final BlockPos sectionPos) {
+        final int distance = this.renderDistanceChunks * 16;
+        return MathHelper.abs(posEye.getX() - sectionPos.getX()) <= distance && MathHelper.abs(posEye.getZ() - sectionPos.getZ()) <= distance;
     }
 
     @Override
@@ -737,11 +809,15 @@ public class RenderSchematic extends RenderGlobal {
                 this.prevRenderSortX = posX;
                 this.prevRenderSortY = posY;
                 this.prevRenderSortZ = posZ;
-                int count = 0;
+                int chunkCount = 0;
+                int overlayCount = 0;
 
                 for (final ContainerLocalRenderInformation renderInfo : this.renderInfos) {
-                    if (renderInfo.renderChunk.compiledChunk.isLayerStarted(layer) && count++ < 15) {
+                    if (renderInfo.renderChunk.compiledChunk.isLayerStarted(layer) && chunkCount++ < 15) {
                         this.renderDispatcher.updateTransparencyLater(renderInfo.renderChunk);
+                    }
+
+                    if (renderInfo.renderOverlay.compiledChunk.isLayerStarted(layer) && overlayCount++ < 15) {
                         this.renderDispatcherOverlay.updateTransparencyLater(renderInfo.renderOverlay);
                     }
                 }
@@ -825,7 +901,8 @@ public class RenderSchematic extends RenderGlobal {
             }
         }
 
-        this.displayListEntitiesDirty |= this.renderDispatcherOverlay.runChunkUploads(finishTimeNano);
+        final long overlayFinishTimeNano = System.nanoTime() + UPDATE_BUDGET_NANOS;
+        this.displayListEntitiesDirty |= this.renderDispatcherOverlay.runChunkUploads(overlayFinishTimeNano);
 
         final Iterator<RenderOverlay> overlayIterator = this.overlaysToUpdate.iterator();
         while (overlayIterator.hasNext()) {
@@ -837,7 +914,7 @@ public class RenderSchematic extends RenderGlobal {
             renderOverlay.setNeedsUpdate(false);
             overlayIterator.remove();
 
-            final long diff = finishTimeNano - System.nanoTime();
+            final long diff = overlayFinishTimeNano - System.nanoTime();
             if (diff < 0L) {
                 break;
             }
@@ -878,6 +955,8 @@ public class RenderSchematic extends RenderGlobal {
         if (this.world == null) {
             return;
         }
+
+        this.visibleSidesPos = null;
 
         final MBlockPos position = this.world.position;
         this.viewFrustum.markBlocksForUpdate(x1 - position.x, y1 - position.y, z1 - position.z, x2 - position.x, y2 - position.y, z2 - position.z);
@@ -934,6 +1013,22 @@ public class RenderSchematic extends RenderGlobal {
             this.renderOverlay = renderOverlay;
             this.facing = facing;
             this.counter = counter;
+        }
+
+        /** Returns whether the given side can be seen through this section from where it was entered. */
+        boolean canPassTo(final EnumFacing side) {
+            if (this.facing != null) {
+                return this.renderChunk.getCompiledChunk().isVisible(this.facing.getOpposite(), side);
+            }
+
+            // Either the player is in this section, or it can be entered from multiple sides
+            for (final EnumFacing entry : this.setFacing) {
+                if (this.renderChunk.getCompiledChunk().isVisible(entry.getOpposite(), side)) {
+                    return true;
+                }
+            }
+
+            return this.setFacing.isEmpty();
         }
     }
 }
