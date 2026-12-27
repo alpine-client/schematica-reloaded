@@ -1,114 +1,96 @@
-import org.apache.commons.lang3.SystemUtils
+import xyz.wagyourtail.unimined.api.minecraft.task.RemapJarTask
 
 plugins {
-    id("java")
-    id("gg.essential.loom") version "1.6.16"
-    id("dev.architectury.architectury-pack200") version "0.1.3"
-    id("com.gradleup.shadow") version ("8.3.3")
-    id("net.kyori.blossom") version ("1.3.1")
+    id("schematica.minecraft-conventions")
+    id("com.gradleup.shadow")
+    id("net.kyori.blossom")
 }
 
-val modId: String by project
-val modName: String by project
-val modVersion: String by project
-val minecraftVersion: String by project
-val forgeVersion: String by project
-val mcpVersion: String by project
+val modId = property("modId").toString()
 
-group = "dev.tomwmth"
-version = modVersion
+val modProperties = mapOf(
+    "modId" to modId,
+    "modName" to property("modName").toString(),
+    "modVersion" to version.toString(),
+    "minecraftVersion" to minecraftVersion,
+    "forgeVersion" to versionProperty("forgeVersion"),
+)
 
-allprojects {
-    apply(plugin = "gg.essential.loom")
-
-    group = rootProject.group
-    version = rootProject.version
-
-    repositories {
-        mavenCentral()
-    }
-
-    dependencies {
-        minecraft("com.mojang:minecraft:${minecraftVersion}")
-        mappings("de.oceanlabs.mcp:mcp_stable:${mcpVersion}-${minecraftVersion}")
-        forge("net.minecraftforge:forge:${minecraftVersion}-${forgeVersion}-${minecraftVersion}")
-    }
-
-    java {
-        toolchain.languageVersion.set(JavaLanguageVersion.of(8))
-    }
+val shade: Configuration = configurations.create("shade") {
+    isCanBeConsumed = false
+    isTransitive = false
 }
-
-val shade: Configuration by configurations.creating {
-    configurations.implementation.get().extendsFrom(this)
-}
+configurations.implementation { extendsFrom(shade) }
 
 repositories {
-    maven("https://pkgs.dev.azure.com/djtheredstoner/DevAuth/_packaging/public/maven/v1/")
+    exclusiveContent {
+        forRepository { maven("https://pkgs.dev.azure.com/djtheredstoner/DevAuth/_packaging/public/maven/v1/") }
+        filter { includeGroup("me.djtheredstoner") }
+    }
 }
 
 dependencies {
-    shade(project(":core"))
-    shade(project(":api"))
+    shade(project(":core:$minecraftVersion"))
+    shade(project(":api:$minecraftVersion"))
 
-    runtimeOnly("me.djtheredstoner:DevAuth-forge-legacy:1.2.1")
+    runtimeOnly(libs.devauth.forge.legacy)
 }
 
-loom {
-    forge {
-        pack200Provider.set(dev.architectury.pack200.java.Pack200Adapter())
-        accessTransformer("src/main/resources/META-INF/${modId}_at.cfg")
-    }
-    runConfigs {
-        getByName("client") {
-            property("devauth.enabled", "true")
-            if (SystemUtils.IS_OS_LINUX) {
-                environmentVariable("__GL_THREADED_OPTIMIZATIONS", "0")
+base {
+    archivesName = "$modId-mc$minecraftVersion"
+}
+
+configureMinecraft(
+    forge = { accessTransformer(rootProject.file("src/main/resources/META-INF/${modId}_at.cfg")) },
+) {
+    runs {
+        off = false
+        config("client") {
+            javaVersion = JavaVersion.VERSION_1_8
+            workingDir = rootProject.file("run")
+            jvmArgs("-Ddevauth.enabled=true")
+            if (org.gradle.internal.os.OperatingSystem.current().isLinux) {
+                environment("__GL_THREADED_OPTIMIZATIONS", "0")
             }
         }
-        remove(getByName("server"))
+        config("server") {
+            enabled = false
+        }
+    }
+    remap(tasks.shadowJar.get()) {
+        asJar {
+            archiveClassifier = ""
+        }
     }
 }
 
-blossom {
-    replaceToken("\${modId}", modId)
-    replaceToken("\${modName}", modName)
-    replaceToken("\${modVersion}", modVersion)
-    replaceToken("\${minecraftVersion}", minecraftVersion)
-    replaceToken("\${forgeVersion}", forgeVersion)
-}
-
-sourceSets {
-    main {
-        output.setResourcesDir(java.classesDirectory)
+sourceSets.main {
+    blossom.javaSources {
+        templates(rootProject.file("src/main/java-templates"))
+        modProperties.forEach { (key, value) -> property(key, value) }
     }
+    // Legacy FML only finds mcmod.info and assets next to the mod's classes
+    output.setResourcesDir(layout.buildDirectory.dir("classes/java/main"))
 }
 
 tasks.processResources {
     duplicatesStrategy = DuplicatesStrategy.INCLUDE
-
-    inputs.property("modId", modId)
-    inputs.property("modName", modName)
-    inputs.property("modVersion", modVersion)
-    inputs.property("minecraftVersion", minecraftVersion)
-    inputs.property("forgeVersion", forgeVersion)
-
+    inputs.properties(modProperties)
     filesMatching("mcmod.info") {
-        expand(
-            "modId" to modId,
-            "modName" to modName,
-            "modVersion" to modVersion,
-            "minecraftVersion" to minecraftVersion,
-            "forgeVersion" to forgeVersion
-        )
+        expand(modProperties)
     }
 }
 
-base {
-    archivesName.set("${modId}-mc${minecraftVersion}")
+tasks.jar {
+    archiveClassifier = "slim"
 }
 
-tasks.jar {
+tasks.shadowJar {
+    archiveClassifier = "dev"
+    configurations = listOf(shade)
+    from(rootProject.files("LICENSE", "NOTICE")) {
+        into("META-INF")
+    }
     manifest.attributes(
         "FMLAT" to "${modId}_at.cfg",
         "ModSide" to "CLIENT",
@@ -116,27 +98,6 @@ tasks.jar {
     )
 }
 
-tasks.shadowJar {
-    from(rootProject.file("LICENSE")) {
-        into("META-INF/")
-    }
-
-    from(rootProject.file("NOTICE")) {
-        into("META-INF/")
-    }
-
-    configurations.clear()
-    configurations.add(shade)
-}
-
-tasks.remapJar {
-    input = tasks.shadowJar.get().archiveFile
-}
-
 tasks.assemble {
-    dependsOn(tasks.remapJar)
-}
-
-tasks.withType<JavaCompile> {
-    options.encoding = "UTF-8"
+    dependsOn(tasks.withType<RemapJarTask>())
 }

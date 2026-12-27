@@ -126,7 +126,7 @@ public class SchematicPrinter {
                 return false;
             }
             maxY = schematic.renderingLayer;
-            //$FALL-THROUGH$
+            // fall through
         case ALL_BELOW:
             if (schematic.renderingLayer < minY) {
                 return false;

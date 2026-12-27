@@ -1,0 +1,17 @@
+[versions]
+blossom = "2.1.0"      # https://github.com/KyoriPowered/blossom/releases
+devauth = "1.2.1"      # https://github.com/DJtheRedstoner/DevAuth/releases
+jsr305 = "3.0.2"       # javax.annotation.Nonnull & co, not needed at runtime
+shadow = "9.0.2"       # https://github.com/GradleUp/shadow/releases
+unimined = "1.4.1"     # https://github.com/unimined/unimined/releases (2.x is still a prerelease)
+unimined-mapping = "1.2.1" # keep in step with Unimined
+
+[libraries]
+devauth-forge-legacy = { module = "me.djtheredstoner:DevAuth-forge-legacy", version.ref = "devauth" }
+jsr305 = { module = "com.google.code.findbugs:jsr305", version.ref = "jsr305" }
+
+# Gradle plugins, consumed by build-logic
+blossom-plugin = { module = "net.kyori.blossom:net.kyori.blossom.gradle.plugin", version.ref = "blossom" }
+shadow-plugin = { module = "com.gradleup.shadow:shadow-gradle-plugin", version.ref = "shadow" }
+unimined-plugin = { module = "xyz.wagyourtail.unimined:xyz.wagyourtail.unimined.gradle.plugin", version.ref = "unimined" }
+unimined-mapping = { module = "xyz.wagyourtail.unimined.mapping:unimined-mapping-library-jvm", version.ref = "unimined-mapping" }

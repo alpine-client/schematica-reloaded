@@ -30,3 +30,11 @@ This is achieved by adding many of the same features and improvements while stil
 - All changes up until 1.12.2 (the final version) backported to 1.8.9
 - `LunatriusCore` is now built-in
 - The no longer functional version checking has been removed
+
+## Building
+Requires JDK 25 to run Gradle. The Java 8 and 21 toolchains used to run and compile the mod are downloaded if missing.
+
+```bash
+./gradlew build               # jar ends up in versions/<minecraft>/build/libs/
+./gradlew :1.8.9:runClient    # launch a development client
+```
