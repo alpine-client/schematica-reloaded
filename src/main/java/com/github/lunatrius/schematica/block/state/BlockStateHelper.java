@@ -1,6 +1,7 @@
 package com.github.lunatrius.schematica.block.state;
 
 import net.minecraft.block.Block;
+import net.minecraft.block.BlockDispenser;
 import net.minecraft.block.properties.IProperty;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
@@ -23,7 +24,9 @@ public class BlockStateHelper {
             "has_bottle_0", "has_bottle_1", "has_bottle_2"
     ));
 
-    private static final Map<Block, Block> INACTIVE_BLOCKS = new HashMap<Block, Block>();
+    private static final Set<Block> UNCHECKED_BLOCKS = new HashSet<>(Arrays.asList(Blocks.tripwire, Blocks.cactus, Blocks.reeds));
+
+    private static final Map<Block, Block> INACTIVE_BLOCKS = new HashMap<>();
 
     static {
         INACTIVE_BLOCKS.put(Blocks.powered_repeater, Blocks.unpowered_repeater);
@@ -59,7 +62,7 @@ public class BlockStateHelper {
 
     @SuppressWarnings({ "rawtypes" })
     public static List<String> getFormattedProperties(final IBlockState blockState) {
-        final List<String> list = new ArrayList<String>();
+        final List<String> list = new ArrayList<>();
 
         for (final Map.Entry<IProperty, Comparable> entry : blockState.getProperties().entrySet()) {
             final IProperty key = entry.getKey();
@@ -86,7 +89,16 @@ public class BlockStateHelper {
         final Block blockA = blockStateA.getBlock();
         final Block blockB = blockStateB.getBlock();
 
-        return blockA == blockB && blockA.getMetaFromState(blockStateA) == blockB.getMetaFromState(blockStateB);
+        if (blockA != blockB) {
+            return false;
+        }
+
+        // Being triggered only depends on the redstone around it
+        if (blockA instanceof BlockDispenser) {
+            return blockStateA.getValue(BlockDispenser.FACING) == blockStateB.getValue(BlockDispenser.FACING);
+        }
+
+        return UNCHECKED_BLOCKS.contains(blockA) || blockA.getMetaFromState(blockStateA) == blockB.getMetaFromState(blockStateB);
     }
 
     /** The block that is placed for blocks that turn into another one while they are active, like repeaters. */

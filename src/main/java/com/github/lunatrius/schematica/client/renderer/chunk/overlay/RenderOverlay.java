@@ -2,6 +2,7 @@ package com.github.lunatrius.schematica.client.renderer.chunk.overlay;
 
 import com.github.lunatrius.core.client.renderer.GeometryTessellator;
 import com.github.lunatrius.core.util.math.MBlockPos;
+import com.github.lunatrius.schematica.block.state.BlockStateHelper;
 import com.github.lunatrius.schematica.client.renderer.chunk.CompiledOverlay;
 import com.github.lunatrius.schematica.client.renderer.chunk.QuadGroups;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
@@ -148,7 +149,7 @@ public abstract class RenderOverlay extends RenderChunk {
                     if (!isMcAirBlock) {
                         if (schBlock != mcBlock) {
                             types[secX][secY][secZ] = BlockType.WRONG_BLOCK;
-                        } else if (schBlock.getMetaFromState(schBlockState) != mcBlock.getMetaFromState(mcBlockState)) {
+                        } else if (!BlockStateHelper.areBlockStatesEqual(schBlockState, mcBlockState)) {
                             types[secX][secY][secZ] = BlockType.WRONG_META;
                         }
                     } else if (!isSchAirBlock) {
