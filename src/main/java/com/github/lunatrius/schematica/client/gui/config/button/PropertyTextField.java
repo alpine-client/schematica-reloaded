@@ -11,11 +11,22 @@ import org.lwjgl.input.Keyboard;
  * Created on 27/10/2024
  */
 public abstract class PropertyTextField<T extends Property<?>> extends PropertyButton<T> {
+    private static final int MAX_LENGTH = 256;
+
     public final GuiTextField textField;
 
-    public PropertyTextField(final T property, final int buttonId, final int x, final int y, final int widthIn, final int heightIn, final FontRenderer fontRenderer) {
+    public PropertyTextField(
+            final T property,
+            final int buttonId,
+            final int x,
+            final int y,
+            final int widthIn,
+            final int heightIn,
+            final FontRenderer fontRenderer
+    ) {
         super(property, buttonId, x, y, widthIn, heightIn, null);
         this.textField = new TextFieldExt(this, buttonId, fontRenderer, x + 1, y, widthIn - 2, heightIn - 2);
+        this.textField.setMaxStringLength(MAX_LENGTH);
     }
 
     protected abstract void writeProperty();
@@ -33,7 +44,15 @@ public abstract class PropertyTextField<T extends Property<?>> extends PropertyB
     private static final class TextFieldExt extends GuiTextField {
         private final PropertyTextField<?> parent;
 
-        private TextFieldExt(final PropertyTextField<?> parent, final int id, final FontRenderer fontRenderer, final int x, final int y, final int width, final int height) {
+        private TextFieldExt(
+                final PropertyTextField<?> parent,
+                final int id,
+                final FontRenderer fontRenderer,
+                final int x,
+                final int y,
+                final int width,
+                final int height
+        ) {
             super(id, fontRenderer, x, y, width, height);
             this.parent = parent;
         }

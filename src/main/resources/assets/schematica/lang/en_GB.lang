@@ -32,6 +32,7 @@ schematica.gui.saveselection=Save the selection as a schematic
 schematica.gui.moveschematic=Move schematic
 schematica.gui.materials=Materials
 schematica.gui.printer=Printer
+schematica.gui.bridging=Bridging
 schematica.gui.operations=Operations
 schematica.gui.all=ALL
 schematica.gui.layers=Layers
@@ -95,6 +96,10 @@ schematica.config.autoPosition=Reposition Automatically
 schematica.config.autoPosition.tooltip=Place blocks facing up or down without having to be above or below them (may be flagged by anticheats).
 schematica.config.maxBlocksPerPass=Max Blocks Per Pass
 schematica.config.maxBlocksPerPass.tooltip=Maximum number of blocks placed at once.
+schematica.config.autoBridge=Bridge to Blocks
+schematica.config.autoBridge.tooltip=Place temporary blocks to reach isolated parts of the schematic. They are removed afterwards in creative mode.
+schematica.config.bridgeBlocks=Bridge Blocks
+schematica.config.bridgeBlocks.tooltip=Blocks to build bridges with, for example "minecraft:dirt". Leave empty to use the block being placed.
 schematica.config.placeAdjacent=Place Only Adjacent
 schematica.config.placeAdjacent.tooltip=Place blocks only if there is an adjacent block next to them.
 schematica.config.swapSlot=Swap Slots
@@ -144,6 +149,7 @@ schematica.key.layerDec=Previous Layer
 schematica.key.layerToggle=Toggle All/Layer Mode
 schematica.key.renderToggle=Toggle Rendering
 schematica.key.printerToggle=Toggle Printer
+schematica.key.bridgingToggle=Toggle Bridging
 schematica.key.moveHere=Move here
 
 # commands - save
@@ -179,7 +185,9 @@ schematica.command.download.downloadFail=Download failed.
 # commands - replace
 
 # messages
-schematica.message.togglePrinter=Printer: %sschematica.gui.format=Format: %s
+schematica.message.togglePrinter=Printer: %s
+schematica.message.toggleBridging=Bridging: %s
+schematica.gui.format=Format: %s
 schematica.gui.unload=Unload
 schematica.gui.below=All below
 schematica.gui.materialavailable=Available

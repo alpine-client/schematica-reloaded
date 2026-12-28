@@ -25,9 +25,11 @@ import net.minecraft.world.World;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Finds clicks that result in exactly the block of the schematic. */
 public final class PlacementValidator {
@@ -98,17 +100,14 @@ public final class PlacementValidator {
      *
      * @return null if the block can't be placed correctly from here
      */
-    public static Click findClick(final World world, final EntityPlayerSP player, final BlockPos pos, final IBlockState target, final ItemStack itemStack) {
-        if (itemStack.getItem() instanceof ItemBucket || isGeneratedPart(target)) {
-            return null;
-        }
-
-        // Picking a flower pot returns the plant inside of it
-        if (target.getBlock() instanceof BlockFlowerPot && itemStack.getItem() != Items.flower_pot) {
-            return null;
-        }
-
-        if (target.getBlock() instanceof BlockFalling && BlockFalling.canFallInto(world, pos.down())) {
+    public static Click findClick(
+            final World world,
+            final EntityPlayerSP player,
+            final BlockPos pos,
+            final IBlockState target,
+            final ItemStack itemStack
+    ) {
+        if (!hasItem(target, itemStack)) {
             return null;
         }
 
@@ -118,11 +117,7 @@ public final class PlacementValidator {
         }
 
         final PlacementData data = PlacementRegistry.INSTANCE.getPlacementData(target, itemStack);
-        if (data != null && !data.isValidPlayerFacing(target, player, pos, world)) {
-            return null;
-        }
-
-        if ((target.getBlock() instanceof BlockDispenser || target.getBlock() instanceof BlockPistonBase) && !isFacingStable(player, pos)) {
+        if (!isPlaceableFromHere(world, player, pos, target, data)) {
             return null;
         }
 
@@ -136,14 +131,89 @@ public final class PlacementValidator {
         return null;
     }
 
+    /** Finds the sides that the block could be placed against from here, if there were blocks to click. */
+    public static Set<EnumFacing> getPlaceableSides(
+            final World world,
+            final EntityPlayerSP player,
+            final BlockPos pos,
+            final IBlockState target,
+            final ItemStack itemStack
+    ) {
+        final Set<EnumFacing> sides = EnumSet.noneOf(EnumFacing.class);
+        final PlacementData data = PlacementRegistry.INSTANCE.getPlacementData(target, itemStack);
+        if (!hasItem(target, itemStack) || !isPlaceableFromHere(world, player, pos, target, data)) {
+            return sides;
+        }
+
+        final List<EnumFacing> allowedSides = needsFloor(target) ? FLOOR_SIDE : ALL_SIDES;
+        for (final EnumFacing direction : data != null ? data.getValidBlockFacings(allowedSides, target) : allowedSides) {
+            if (isExpectedResult(world, player, pos, target, itemStack, createClick(pos, direction, target, data))) {
+                sides.add(direction);
+            }
+        }
+        return sides;
+    }
+
+    /** Finds a click for a temporary block, which can be placed in any orientation. */
+    public static Click findBridgeClick(final World world, final BlockPos pos, final ItemStack itemStack) {
+        final IBlockState blockState = ((ItemBlock) itemStack.getItem()).getBlock().getDefaultState();
+        for (final EnumFacing direction : getClickableSides(world, pos, blockState)) {
+            final Click click = createClick(pos, direction, blockState, null);
+            if (world.canBlockBePlaced(blockState.getBlock(), pos, false, click.side, null, itemStack)) {
+                return click;
+            }
+        }
+        return null;
+    }
+
+    /** Whether it can be placed anywhere and doesn't affect the surrounding blocks. */
+    public static boolean isBridgeMaterial(final ItemStack itemStack) {
+        if (itemStack == null || !(itemStack.getItem() instanceof ItemBlock)) {
+            return false;
+        }
+
+        final Block block = ((ItemBlock) itemStack.getItem()).getBlock();
+        return block.isFullCube() && block.getMaterial().isSolid() && !block.canProvidePower() && !Platform.get().hasTileEntity(block.getDefaultState())
+                && !(block instanceof BlockFalling || block instanceof BlockTNT || block instanceof BlockPistonBase || block instanceof BlockPumpkin
+                || block instanceof BlockSponge);
+    }
+
+    /** Whether the item places the block, rather than something that belongs to it. */
+    public static boolean hasItem(final IBlockState target, final ItemStack itemStack) {
+        // Picking a flower pot returns the plant inside of it
+        return !(itemStack.getItem() instanceof ItemBucket) && !isGeneratedPart(target)
+                && (!(target.getBlock() instanceof BlockFlowerPot) || itemStack.getItem() == Items.flower_pot);
+    }
+
+    private static boolean isPlaceableFromHere(
+            final World world,
+            final EntityPlayerSP player,
+            final BlockPos pos,
+            final IBlockState target,
+            final PlacementData data
+    ) {
+        if (target.getBlock() instanceof BlockFalling && BlockFalling.canFallInto(world, pos.down())) {
+            return false;
+        }
+
+        if (data != null && !data.isValidPlayerFacing(target, player, pos, world)) {
+            return false;
+        }
+
+        return !(target.getBlock() instanceof BlockDispenser || target.getBlock() instanceof BlockPistonBase) || isFacingStable(player, pos);
+    }
+
+    private static boolean needsFloor(final IBlockState target) {
+        return target.getBlock() instanceof BlockDoor || target.getBlock() instanceof BlockStandingSign
+                || target.getBlock() instanceof BlockCrops || target.getBlock() instanceof BlockStem || target.getBlock() instanceof BlockNetherWart;
+    }
+
     private static List<EnumFacing> getClickableSides(final World world, final BlockPos pos, final IBlockState target) {
         final boolean placeAdjacent = Configuration.printer.placeAdjacent.getValue();
-        final boolean needsFloor = target.getBlock() instanceof BlockDoor || target.getBlock() instanceof BlockStandingSign
-                || target.getBlock() instanceof BlockCrops || target.getBlock() instanceof BlockStem || target.getBlock() instanceof BlockNetherWart;
         final List<EnumFacing> sides = new ArrayList<>();
         final List<EnumFacing> interactableSides = new ArrayList<>();
 
-        for (final EnumFacing side : needsFloor ? FLOOR_SIDE : ALL_SIDES) {
+        for (final EnumFacing side : needsFloor(target) ? FLOOR_SIDE : ALL_SIDES) {
             if (!placeAdjacent) {
                 sides.add(side);
             } else if (isSolid(world, pos.offset(side))) {
@@ -155,7 +225,7 @@ public final class PlacementValidator {
         return sides;
     }
 
-    private static boolean isSolid(final World world, final BlockPos pos) {
+    public static boolean isSolid(final World world, final BlockPos pos) {
         final Block block = world.getBlockState(pos).getBlock();
         return !Platform.get().isAir(world, pos, block) && !Platform.get().isModdedFluid(block) && !Platform.get().isReplaceable(world, pos, block);
     }

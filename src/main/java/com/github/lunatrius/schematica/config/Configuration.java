@@ -101,6 +101,8 @@ public final class Configuration {
         public final BooleanProperty autoRotate = new BooleanProperty(Names.Config.AUTO_ROTATE, false);
         public final BooleanProperty autoPosition = new BooleanProperty(Names.Config.AUTO_POSITION, false);
         public final IntegerProperty maxBlocksPerPass = new IntegerProperty(Names.Config.MAX_BLOCKS_PER_PASS, 4, 1, 20, " blocks");
+        public final BooleanProperty autoBridge = new BooleanProperty(Names.Config.AUTO_BRIDGE, false);
+        public final BlockListProperty bridgeBlocks = new BlockListProperty(Names.Config.BRIDGE_BLOCKS, Collections.emptyList());
 
         private Printer() {
             registerPrinter(this.placeInstantly);
@@ -121,6 +123,8 @@ public final class Configuration {
             registerPrinter(this.autoRotate);
             registerPrinter(this.autoPosition);
             registerPrinter(this.maxBlocksPerPass);
+            registerPrinter(this.autoBridge);
+            registerPrinter(this.bridgeBlocks);
         }
     }
 

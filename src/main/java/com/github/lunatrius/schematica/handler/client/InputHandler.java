@@ -8,6 +8,7 @@ import com.github.lunatrius.schematica.client.renderer.RenderSchematic;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
 import com.github.lunatrius.schematica.client.world.SchematicWorld.LayerMode;
 import com.github.lunatrius.schematica.config.Configuration;
+import com.github.lunatrius.schematica.config.ConfigurationManager;
 import com.github.lunatrius.schematica.platform.Platform;
 import com.github.lunatrius.schematica.proxy.ClientProxy;
 import com.github.lunatrius.schematica.reference.Names;
@@ -30,6 +31,7 @@ public class InputHandler {
     private static final KeyBinding KEY_BINDING_LAYER_TOGGLE = new KeyBinding(Names.Keys.LAYER_TOGGLE, Keyboard.KEY_NONE, Names.Keys.CATEGORY);
     private static final KeyBinding KEY_BINDING_RENDER_TOGGLE = new KeyBinding(Names.Keys.RENDER_TOGGLE, Keyboard.KEY_NONE, Names.Keys.CATEGORY);
     private static final KeyBinding KEY_BINDING_PRINTER_TOGGLE = new KeyBinding(Names.Keys.PRINTER_TOGGLE, Keyboard.KEY_NONE, Names.Keys.CATEGORY);
+    private static final KeyBinding KEY_BINDING_BRIDGING_TOGGLE = new KeyBinding(Names.Keys.BRIDGING_TOGGLE, Keyboard.KEY_NONE, Names.Keys.CATEGORY);
     private static final KeyBinding KEY_BINDING_MOVE_HERE = new KeyBinding(Names.Keys.MOVE_HERE, Keyboard.KEY_NONE, Names.Keys.CATEGORY);
 
     public static final KeyBinding[] KEY_BINDINGS = new KeyBinding[] {
@@ -41,6 +43,7 @@ public class InputHandler {
             KEY_BINDING_LAYER_TOGGLE,
             KEY_BINDING_RENDER_TOGGLE,
             KEY_BINDING_PRINTER_TOGGLE,
+            KEY_BINDING_BRIDGING_TOGGLE,
             KEY_BINDING_MOVE_HERE,
     };
 
@@ -96,6 +99,15 @@ public class InputHandler {
                 if (schematic != null) {
                     final boolean printing = SchematicPrinter.INSTANCE.togglePrinting();
                     this.minecraft.thePlayer.addChatMessage(new ChatComponentTranslation(Names.Messages.TOGGLE_PRINTER, I18n.format(printing ? Names.Gui.ON : Names.Gui.OFF)));
+                }
+            }
+
+            if (KEY_BINDING_BRIDGING_TOGGLE.isPressed()) {
+                if (schematic != null) {
+                    final boolean bridging = !Configuration.printer.autoBridge.getValue();
+                    Configuration.printer.autoBridge.setValue(bridging);
+                    ConfigurationManager.save();
+                    this.minecraft.thePlayer.addChatMessage(new ChatComponentTranslation(Names.Messages.TOGGLE_BRIDGING, I18n.format(bridging ? Names.Gui.ON : Names.Gui.OFF)));
                 }
             }
 

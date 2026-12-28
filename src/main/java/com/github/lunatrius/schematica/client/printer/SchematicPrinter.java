@@ -20,7 +20,9 @@ import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.init.Blocks;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.ItemSword;
 import net.minecraft.network.play.client.C03PacketPlayer;
 import net.minecraft.network.play.client.C0BPacketEntityAction;
 import net.minecraft.util.AxisAlignedBB;
@@ -44,7 +46,12 @@ public class SchematicPrinter {
             .put(BlockFenceGate.class, BlockFenceGate.OPEN)
             .build();
 
+    private static final EnumFacing[] SIDES = EnumFacing.values();
+
     private static final int MAX_TIMEOUT_DOUBLINGS = 4;
+
+    /** The number of calls during which the client ignores breaking another block. */
+    private static final int BREAK_COOLDOWN = 5;
 
     private final Minecraft minecraft = Minecraft.getMinecraft();
 
@@ -55,10 +62,12 @@ public class SchematicPrinter {
     private int tick = 0;
     private final Map<BlockPos, Attempt> attempts = new HashMap<BlockPos, Attempt>();
     private final Map<BlockPos, Integer> syncBlacklist = new HashMap<BlockPos, Integer>();
+    private final Scaffolding scaffolding = new Scaffolding();
 
     private boolean isServerSneaking = false;
     private boolean isRotated = false;
     private boolean isRepositioned = false;
+    private boolean hasActed = false;
 
     public boolean isEnabled() {
         return this.isEnabled;
@@ -88,6 +97,7 @@ public class SchematicPrinter {
     public void setSchematic(final SchematicWorld schematic) {
         this.isPrinting = false;
         this.schematic = schematic;
+        this.scaffolding.clear();
         refresh();
     }
 
@@ -105,8 +115,10 @@ public class SchematicPrinter {
             return false;
         }
 
+        this.scaffolding.setWorld(world);
+
         final List<Task> tasks = findTasks(world, player);
-        if (tasks.isEmpty()) {
+        if (tasks.isEmpty() && this.scaffolding.isEmpty()) {
             return true;
         }
 
@@ -119,13 +131,21 @@ public class SchematicPrinter {
         this.isServerSneaking = player.isSneaking();
         this.isRotated = false;
         this.isRepositioned = false;
+        this.hasActed = false;
         final boolean wasServerSneaking = this.isServerSneaking;
 
         // The client only checks this for its own player, and has to agree with what the server is told
         player.movementInput.sneak = true;
 
         try {
-            return runTasks(world, player, tasks);
+            if (!runTasks(world, player, tasks)) {
+                return false;
+            }
+
+            if (!this.hasActed) {
+                bridge(world, player, tasks);
+            }
+            return true;
         } finally {
             player.inventory.currentItem = slot;
             player.rotationYaw = yaw;
@@ -149,7 +169,7 @@ public class SchematicPrinter {
         final int z = (int) Math.floor(dZ);
         final int range = Configuration.printer.placeDistance.getValue();
 
-        final double reach = this.minecraft.playerController.getBlockReachDistance() - 0.1;
+        final double reach = getReach();
         final double reachSq = reach * reach;
 
         final double centerX = dX - 0.5;
@@ -268,7 +288,7 @@ public class SchematicPrinter {
                     hasActed = runTask(world, player, task);
                 } catch (final Exception e) {
                     Reference.logger.error("Could not place block!", e);
-                    addAttempt(task);
+                    addAttempt(task.pos, task.action);
                     return false;
                 }
 
@@ -278,6 +298,7 @@ public class SchematicPrinter {
 
                 iterator.remove();
                 madeProgress = true;
+                this.hasActed = true;
 
                 if (!isUnlimited(task.action) && --remaining <= 0) {
                     return true;
@@ -291,7 +312,8 @@ public class SchematicPrinter {
     private boolean isUnlimited(final Action action) {
         switch (action) {
         case SYNC: return false;
-        case BREAK: return Configuration.printer.destroyInstantly.getValue();
+        case BREAK:
+        case REMOVE_BRIDGE: return Configuration.printer.destroyInstantly.getValue();
         default: return Configuration.printer.placeInstantly.getValue();
         }
     }
@@ -312,8 +334,7 @@ public class SchematicPrinter {
             hasActed = stackSnowLayers(world, player, task.pos, task.realPos, blockState);
             break;
         case BREAK:
-            this.minecraft.playerController.clickBlock(task.realPos, EnumFacing.DOWN);
-            hasActed = true;
+            hasActed = breakBlock(world, player, task.realPos);
             break;
         case PLACE:
             hasActed = placeBlock(world, player, task, blockState);
@@ -323,7 +344,7 @@ public class SchematicPrinter {
         }
 
         if (hasActed) {
-            addAttempt(task);
+            addAttempt(task.pos, task.action);
         }
         return hasActed;
     }
@@ -346,6 +367,10 @@ public class SchematicPrinter {
         }
 
         final boolean isAir = this.schematic.isAirBlock(pos);
+        if (isAir && this.scaffolding.contains(realPos)) {
+            return Action.NONE;
+        }
+
         if (canBreak(world, realPos, blockState, realBlockState) && (!isAir || Configuration.printer.destroyExtraBlocks.getValue())) {
             return Action.BREAK;
         }
@@ -409,13 +434,13 @@ public class SchematicPrinter {
     }
 
     private boolean placeBlock(final WorldClient world, final EntityPlayerSP player, final Task task, final IBlockState blockState) {
-        final ItemStack itemStack = BlockStateToItemStack.getItemStack(blockState, new MovingObjectPosition(player), this.schematic, task.pos, player);
+        final ItemStack itemStack = getItemStack(player, blockState, task.pos);
         if (itemStack == null || itemStack.getItem() == null) {
             Reference.logger.debug("{} is missing a mapping!", blockState);
             return false;
         }
 
-        if (!this.minecraft.playerController.isInCreativeMode() && getInventorySlotWithItem(player.inventory, itemStack) < 0) {
+        if (!hasStack(player, itemStack)) {
             return false;
         }
 
@@ -457,26 +482,7 @@ public class SchematicPrinter {
 
     /** Places blocks that face up or down by telling the server that the player is above or below them. */
     private boolean placeVerticalBlock(final WorldClient world, final EntityPlayerSP player, final Task task, final IBlockState blockState, final ItemStack itemStack) {
-        if (!Configuration.printer.autoPosition.getValue() || this.isRepositioned || player.ridingEntity != null) {
-            return false;
-        }
-
-        final Block block = blockState.getBlock();
-        if (!(block instanceof BlockDispenser) && !(block instanceof BlockPistonBase)) {
-            return false;
-        }
-
-        final EnumFacing facing = BlockStateHelper.<EnumFacing>getPropertyValue(blockState, "facing");
-        if (facing.getAxis() != EnumFacing.Axis.Y) {
-            return false;
-        }
-
-        final boolean canFall = player.capabilities.disableDamage;
-        if (!canFall && player.fallDistance > 0) {
-            return false;
-        }
-
-        final List<Vec3> path = VantagePoint.findPath(world, player, player.getEyeHeight(), task.realPos, facing, canFall);
+        final List<Vec3> path = this.isRepositioned ? null : findVantagePath(world, player, task.realPos, blockState);
         if (path == null) {
             return false;
         }
@@ -520,6 +526,261 @@ public class SchematicPrinter {
         }
     }
 
+    private List<Vec3> findVantagePath(final WorldClient world, final EntityPlayerSP player, final BlockPos realPos, final IBlockState blockState) {
+        final Block block = blockState.getBlock();
+        if (!Configuration.printer.autoPosition.getValue() || player.ridingEntity != null || !(block instanceof BlockDispenser || block instanceof BlockPistonBase)) {
+            return null;
+        }
+
+        final EnumFacing facing = BlockStateHelper.<EnumFacing>getPropertyValue(blockState, "facing");
+        final boolean canFall = player.capabilities.disableDamage;
+        if (facing.getAxis() != EnumFacing.Axis.Y || !canFall && player.fallDistance > 0) {
+            return null;
+        }
+
+        return VantagePoint.findPath(world, player, player.getEyeHeight(), realPos, facing, canFall);
+    }
+
+    /** Builds towards blocks that have nothing to be placed against, and removes the temporary blocks nothing needs anymore. */
+    private void bridge(final WorldClient world, final EntityPlayerSP player, final List<Task> tasks) {
+        final boolean canBridge = Configuration.printer.autoBridge.getValue() && Configuration.printer.placeAdjacent.getValue();
+        final double reach = getReach();
+        final List<BlockPos> scaffolds = this.scaffolding.getPositions(player.posX, player.posY, player.posZ, reach * reach);
+        if (scaffolds.isEmpty() && (!canBridge || tasks.isEmpty())) {
+            return;
+        }
+
+        final BridgeGrid grid = new BridgeGrid(world, this.schematic, this.scaffolding, player, Configuration.printer.placeDistance.getValue(), reach * reach, canBridge);
+        final Map<BlockPos, Task> targets = new HashMap<BlockPos, Task>();
+        for (final Task task : tasks) {
+            if (task.action == Action.PLACE) {
+                addTarget(world, player, grid, task);
+                targets.put(task.realPos, task);
+            }
+        }
+        for (final Map.Entry<BlockPos, Attempt> entry : this.attempts.entrySet()) {
+            if (entry.getValue().action.isBridging() && this.tick < entry.getValue().nextTick) {
+                grid.block(toRealPos(entry.getKey()));
+            }
+        }
+
+        final BridgePlanner.Plan plan = BridgePlanner.plan(grid, grid.min, grid.max);
+        int remaining = Configuration.printer.maxBlocksPerPass.getValue();
+
+        if (plan.target != null && !plan.route.isEmpty()) {
+            final ItemStack itemStack = getBridgeMaterial(player, targets.get(plan.target), tasks);
+            for (final BlockPos realPos : plan.route) {
+                if (itemStack == null || remaining <= 0 || !placeBridge(world, player, realPos, itemStack)) {
+                    break;
+                }
+
+                if (!isUnlimited(Action.BRIDGE)) {
+                    remaining--;
+                }
+            }
+        }
+
+        for (final BlockPos realPos : scaffolds) {
+            if (remaining <= 0) {
+                break;
+            }
+
+            if (removeBridge(world, player, realPos, plan.needed) && !isUnlimited(Action.REMOVE_BRIDGE)) {
+                remaining--;
+            }
+        }
+    }
+
+    private void addTarget(final WorldClient world, final EntityPlayerSP player, final BridgeGrid grid, final Task task) {
+        final IBlockState blockState = this.schematic.getBlockState(task.pos);
+        final ItemStack itemStack = getItemStack(player, blockState, task.pos);
+        if (itemStack == null || !PlacementValidator.hasItem(blockState, itemStack) || !hasStack(player, itemStack) || isMissingSupport(world, blockState, task)) {
+            grid.block(task.realPos);
+            return;
+        }
+
+        if (blockState.getBlock() instanceof BlockFalling && isWaitingForBlockBelow(world, task)) {
+            return;
+        }
+
+        final Set<EnumFacing> sides = PlacementValidator.getPlaceableSides(world, player, task.realPos, blockState, itemStack);
+
+        if (Configuration.printer.autoRotate.getValue()) {
+            final float yaw = player.rotationYaw;
+            final int directions = blockState.getBlock() instanceof BlockStandingSign ? 16 : 4;
+            for (int i = 0; i < directions; i++) {
+                player.rotationYaw = MathHelper.wrapAngleTo180_float(i * 360.0f / directions);
+                sides.addAll(PlacementValidator.getPlaceableSides(world, player, task.realPos, blockState, itemStack));
+            }
+            player.rotationYaw = yaw;
+        }
+
+        final List<Vec3> path = sides.isEmpty() ? findVantagePath(world, player, task.realPos, blockState) : null;
+        if (path != null) {
+            final Vec3 start = new Vec3(player.posX, player.posY, player.posZ);
+            final AxisAlignedBB boundingBox = player.getEntityBoundingBox();
+            final Vec3 end = path.get(path.size() - 1);
+            try {
+                player.setPosition(end.xCoord, end.yCoord, end.zCoord);
+                sides.addAll(PlacementValidator.getPlaceableSides(world, player, task.realPos, blockState, itemStack));
+            } finally {
+                player.posX = start.xCoord;
+                player.posY = start.yCoord;
+                player.posZ = start.zCoord;
+                player.setEntityBoundingBox(boundingBox);
+            }
+        }
+
+        if (!sides.isEmpty()) {
+            grid.addTarget(task.realPos, sides);
+        }
+    }
+
+    /** Whether the block can't stay there, as the schematic doesn't contain the block it needs either. */
+    private boolean isMissingSupport(final WorldClient world, final IBlockState blockState, final Task task) {
+        final EnumFacing side = PlacementValidator.getSupportSide(blockState);
+        return side != null && !PlacementValidator.isSolid(world, task.realPos.offset(side)) && this.schematic.isAirBlock(task.pos.offset(side));
+    }
+
+    private ItemStack getBridgeMaterial(final EntityPlayerSP player, final Task target, final List<Task> tasks) {
+        final List<Block> blocks = Configuration.printer.bridgeBlocks.getValue();
+        if (!blocks.isEmpty()) {
+            for (final Block block : blocks) {
+                final ItemStack itemStack = getBridgeStack(player, block);
+                if (itemStack != null) {
+                    return itemStack;
+                }
+            }
+            return null;
+        }
+
+        final ItemStack targetStack = getItemStack(player, this.schematic.getBlockState(target.pos), target.pos);
+        if (PlacementValidator.isBridgeMaterial(targetStack) && hasStack(player, targetStack)) {
+            return targetStack;
+        }
+
+        for (final Task task : tasks) {
+            if (task.action != Action.PLACE) {
+                continue;
+            }
+
+            final ItemStack itemStack = getItemStack(player, this.schematic.getBlockState(task.pos), task.pos);
+            if (PlacementValidator.isBridgeMaterial(itemStack) && hasStack(player, itemStack)) {
+                return itemStack;
+            }
+        }
+
+        return getBridgeStack(player, Blocks.dirt);
+    }
+
+    private ItemStack getBridgeStack(final EntityPlayerSP player, final Block block) {
+        final Item item = Item.getItemFromBlock(block);
+        if (item == null || !PlacementValidator.isBridgeMaterial(new ItemStack(item))) {
+            return null;
+        }
+
+        if (this.minecraft.playerController.isInCreativeMode()) {
+            return new ItemStack(item);
+        }
+
+        for (final ItemStack itemStack : player.inventory.mainInventory) {
+            if (itemStack != null && itemStack.getItem() == item) {
+                return itemStack.copy();
+            }
+        }
+        return null;
+    }
+
+    private boolean placeBridge(final WorldClient world, final EntityPlayerSP player, final BlockPos realPos, final ItemStack itemStack) {
+        final BlockPos pos = toSchematicPos(realPos);
+        final PlacementValidator.Click click = PlacementValidator.findBridgeClick(world, realPos, itemStack);
+        final ItemStack heldStack = click != null ? holdItem(player, itemStack, 0) : null;
+        addAttempt(pos, Action.BRIDGE);
+        if (heldStack == null) {
+            return false;
+        }
+
+        clickBlock(world, player, heldStack, click);
+        if (world.isAirBlock(realPos)) {
+            return false;
+        }
+
+        this.scaffolding.add(realPos, world.getBlockState(realPos));
+        return true;
+    }
+
+    /** @return whether something was sent to the server */
+    private boolean removeBridge(final WorldClient world, final EntityPlayerSP player, final BlockPos realPos, final Set<BlockPos> needed) {
+        final BlockPos pos = toSchematicPos(realPos);
+        if (isTimedOut(pos)) {
+            return false;
+        }
+
+        final boolean isInSchematic = this.schematic.isInside(pos) && !this.schematic.isAirBlock(pos);
+        if (!this.scaffolding.contains(realPos) || isInSchematic && BlockStateHelper.isSamePlacement(this.schematic.getBlockState(pos), world.getBlockState(realPos))) {
+            this.scaffolding.remove(realPos);
+            return false;
+        }
+
+        if (!this.minecraft.playerController.isInCreativeMode() || !isInSchematic && needed.contains(realPos) || this.scaffolding.isSupporting(realPos)) {
+            return false;
+        }
+
+        // The server might still undo the blocks that were placed against it
+        for (final EnumFacing side : SIDES) {
+            final Attempt attempt = this.attempts.get(pos.offset(side));
+            if (attempt != null && attempt.action != Action.REMOVE_BRIDGE && this.tick < attempt.nextTick) {
+                return false;
+            }
+        }
+
+        final boolean hasActed = breakBlock(world, player, realPos);
+        addAttempt(pos, Action.REMOVE_BRIDGE);
+        return hasActed;
+    }
+
+    private boolean breakBlock(final WorldClient world, final EntityPlayerSP player, final BlockPos realPos) {
+        // Swords can't break blocks in creative mode
+        for (int i = 0; i < Constants.Inventory.Size.HOTBAR && isHoldingSword(player); i++) {
+            player.inventory.currentItem = i;
+        }
+        if (isHoldingSword(player)) {
+            return false;
+        }
+
+        // Unlike clickBlock, this tells the server about the held item first, but it has a cooldown
+        final Block block = world.getBlockState(realPos).getBlock();
+        for (int i = 0; i <= BREAK_COOLDOWN && world.getBlockState(realPos).getBlock() == block; i++) {
+            this.minecraft.playerController.onPlayerDamageBlock(realPos, EnumFacing.DOWN);
+        }
+        return true;
+    }
+
+    private boolean isHoldingSword(final EntityPlayerSP player) {
+        final ItemStack heldStack = player.getHeldItem();
+        return heldStack != null && heldStack.getItem() instanceof ItemSword;
+    }
+
+    private ItemStack getItemStack(final EntityPlayerSP player, final IBlockState blockState, final BlockPos pos) {
+        return BlockStateToItemStack.getItemStack(blockState, new MovingObjectPosition(player), this.schematic, pos, player);
+    }
+
+    private boolean hasStack(final EntityPlayerSP player, final ItemStack itemStack) {
+        return this.minecraft.playerController.isInCreativeMode() || getInventorySlotWithItem(player.inventory, itemStack) >= 0;
+    }
+
+    private double getReach() {
+        return this.minecraft.playerController.getBlockReachDistance() - 0.1;
+    }
+
+    private BlockPos toRealPos(final BlockPos pos) {
+        return pos.add(this.schematic.position.x, this.schematic.position.y, this.schematic.position.z);
+    }
+
+    private BlockPos toSchematicPos(final BlockPos realPos) {
+        return realPos.add(-this.schematic.position.x, -this.schematic.position.y, -this.schematic.position.z);
+    }
+
     private ItemStack holdItem(final EntityPlayerSP player, final ItemStack itemStack, final int extraClicks) {
         if (!swapToItem(player.inventory, itemStack)) {
             return null;
@@ -561,15 +822,16 @@ public class SchematicPrinter {
         return attempt != null && this.tick < attempt.nextTick;
     }
 
-    private void addAttempt(final Task task) {
-        Attempt attempt = this.attempts.get(task.pos);
-        if (attempt == null) {
+    private void addAttempt(final BlockPos pos, final Action action) {
+        Attempt attempt = this.attempts.get(pos);
+        if (attempt == null || attempt.action != action && (attempt.action.isBridging() || action.isBridging())) {
             attempt = new Attempt();
-            this.attempts.put(task.pos, attempt);
+            this.attempts.put(pos, attempt);
         }
+        attempt.action = action;
 
         // Repeaters can need multiple clicks, so only slow down after them
-        final boolean isInteraction = task.action == Action.INTERACT;
+        final boolean isInteraction = action == Action.INTERACT;
         final int timeout = (isInteraction ? Configuration.printer.changeStateTimeout : Configuration.printer.timeout).getValue();
         final int failures = Math.max(0, attempt.count - (isInteraction ? 3 : 0));
         attempt.nextTick = this.tick + (Math.max(1, timeout) << Math.min(failures, MAX_TIMEOUT_DOUBLINGS));
@@ -588,10 +850,20 @@ public class SchematicPrinter {
             final double x = pos.getX() - centerX;
             final double y = pos.getY() - centerY;
             final double z = pos.getZ() - centerZ;
-            final Action action = getAction(world, pos, pos.add(this.schematic.position.x, this.schematic.position.y, this.schematic.position.z));
-            if (x * x + y * y + z * z > reachSq || action == Action.NONE || action == Action.SYNC) {
+            if (x * x + y * y + z * z > reachSq || isResolved(world, pos, entry.getValue().action)) {
                 iterator.remove();
             }
+        }
+    }
+
+    private boolean isResolved(final WorldClient world, final BlockPos pos, final Action attempted) {
+        final BlockPos realPos = toRealPos(pos);
+        switch (attempted) {
+        case BRIDGE: return !world.isAirBlock(realPos);
+        case REMOVE_BRIDGE: return !this.scaffolding.contains(realPos);
+        default:
+            final Action action = getAction(world, pos, realPos);
+            return action == Action.NONE || action == Action.SYNC;
         }
     }
 
@@ -601,7 +873,7 @@ public class SchematicPrinter {
     }
 
     private boolean stackSnowLayers(final WorldClient world, final EntityPlayerSP player, final BlockPos pos, final BlockPos realPos, final IBlockState blockState) {
-        final ItemStack itemStack = BlockStateToItemStack.getItemStack(blockState, new MovingObjectPosition(player), this.schematic, pos, player);
+        final ItemStack itemStack = getItemStack(player, blockState, pos);
         if (itemStack == null || !swapToItem(player.inventory, itemStack)) {
             return false;
         }
@@ -742,7 +1014,13 @@ public class SchematicPrinter {
         INTERACT,
         STACK_SNOW,
         BREAK,
-        PLACE
+        PLACE,
+        BRIDGE,
+        REMOVE_BRIDGE;
+
+        private boolean isBridging() {
+            return this == BRIDGE || this == REMOVE_BRIDGE;
+        }
     }
 
     private static final class Task extends PlacementPlanner.Candidate {
@@ -759,6 +1037,7 @@ public class SchematicPrinter {
     }
 
     private static final class Attempt {
+        private Action action;
         private int nextTick;
         private int count;
     }

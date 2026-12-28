@@ -34,6 +34,8 @@ public final class Names {
         public static final String AUTO_ROTATE = "autoRotate";
         public static final String AUTO_POSITION = "autoPosition";
         public static final String MAX_BLOCKS_PER_PASS = "maxBlocksPerPass";
+        public static final String AUTO_BRIDGE = "autoBridge";
+        public static final String BRIDGE_BLOCKS = "bridgeBlocks";
         public static final String SWAP_SLOTS = "swapSlot";
 
         public static final String SCHEMATIC_DIRECTORY = "schematicDirectory";
@@ -131,6 +133,7 @@ public final class Names {
 
     public static final class Messages {
         public static final String TOGGLE_PRINTER = "schematica.message.togglePrinter";
+        public static final String TOGGLE_BRIDGING = "schematica.message.toggleBridging";
 
         public static final String INVALID_BLOCK = "schematica.message.invalidBlock";
         public static final String INVALID_PROPERTY = "schematica.message.invalidProperty";
@@ -162,6 +165,7 @@ public final class Names {
             public static final String MOVE_SCHEMATIC = "schematica.gui.moveschematic";
             public static final String MATERIALS = "schematica.gui.materials";
             public static final String PRINTER = "schematica.gui.printer";
+            public static final String BRIDGING = "schematica.gui.bridging";
             public static final String OPERATIONS = "schematica.gui.operations";
 
             public static final String UNLOAD = "schematica.gui.unload";
@@ -208,6 +212,7 @@ public final class Names {
         public static final String LAYER_TOGGLE = "schematica.key.layerToggle";
         public static final String RENDER_TOGGLE = "schematica.key.renderToggle";
         public static final String PRINTER_TOGGLE = "schematica.key.printerToggle";
+        public static final String BRIDGING_TOGGLE = "schematica.key.bridgingToggle";
         public static final String MOVE_HERE = "schematica.key.moveHere";
         public static final String PICK_BLOCK = "schematica.key.pickBlock";
     }

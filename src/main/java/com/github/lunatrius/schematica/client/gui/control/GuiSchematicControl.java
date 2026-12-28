@@ -10,6 +10,8 @@ import com.github.lunatrius.schematica.client.util.FlipHelper;
 import com.github.lunatrius.schematica.client.util.RotationHelper;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
 import com.github.lunatrius.schematica.client.world.SchematicWorld.LayerMode;
+import com.github.lunatrius.schematica.config.Configuration;
+import com.github.lunatrius.schematica.config.ConfigurationManager;
 import com.github.lunatrius.schematica.proxy.ClientProxy;
 import com.github.lunatrius.schematica.reference.Constants;
 import com.github.lunatrius.schematica.reference.Names;
@@ -42,14 +44,18 @@ public class GuiSchematicControl extends GuiScreenBase {
     private GuiButton btnRotateDirection = null;
     private GuiGlyphButton btnRotate = null;
 
+    private GuiButton btnEsp = null;
     private GuiButton btnMaterials = null;
+    private GuiButton btnBridge = null;
     private GuiButton btnPrint = null;
 
     private final String strMoveSchematic = I18n.format(Names.Gui.Control.MOVE_SCHEMATIC);
     private final String strOperations = I18n.format(Names.Gui.Control.OPERATIONS);
     private final String strUnload = I18n.format(Names.Gui.Control.UNLOAD);
     private final String strMaterials = I18n.format(Names.Gui.Control.MATERIALS);
+    private final String strBridging = I18n.format(Names.Gui.Control.BRIDGING);
     private final String strPrinter = I18n.format(Names.Gui.Control.PRINTER);
+    private final String strEsp = I18n.format(Configuration.rendering.esp.getTranslationKey());
     private final String strHide = I18n.format(Names.Gui.Control.HIDE);
     private final String strShow = I18n.format(Names.Gui.Control.SHOW);
     private final String strX = I18n.format(Names.Gui.X);
@@ -109,8 +115,14 @@ public class GuiSchematicControl extends GuiScreenBase {
         this.btnRotate = new GuiGlyphButton(id++, this.width - 90, this.height - 30, 80, 20, " " + I18n.format(Names.Gui.Control.ROTATE), "\u21bb", 2.0f);
         this.buttonList.add(this.btnRotate);
 
-        this.btnMaterials = new GuiButton(id++, 10, this.height - 70, 80, 20, this.strMaterials);
+        this.btnEsp = new GuiButton(id++, 10, this.height - 150, 80, 20, Configuration.rendering.esp.getValue() ? this.strOn : this.strOff);
+        this.buttonList.add(this.btnEsp);
+
+        this.btnMaterials = new GuiButton(id++, 10, this.height - 110, 80, 20, this.strMaterials);
         this.buttonList.add(this.btnMaterials);
+
+        this.btnBridge = new GuiButton(id++, 10, this.height - 70, 80, 20, Configuration.printer.autoBridge.getValue() ? this.strOn : this.strOff);
+        this.buttonList.add(this.btnBridge);
 
         this.btnPrint = new GuiButton(id++, 10, this.height - 30, 80, 20, this.printer.isPrinting() ? this.strOn : this.strOff);
         this.buttonList.add(this.btnPrint);
@@ -131,6 +143,8 @@ public class GuiSchematicControl extends GuiScreenBase {
         this.btnRotate.enabled = this.schematic != null;
         this.btnMaterials.enabled = this.schematic != null;
         this.btnPrint.enabled = this.schematic != null && this.printer.isEnabled();
+        this.btnEsp.enabled = this.schematic != null;
+        this.btnBridge.enabled = this.schematic != null && this.printer.isEnabled();
 
         setMinMax(this.numericX);
         setMinMax(this.numericY);
@@ -215,6 +229,16 @@ public class GuiSchematicControl extends GuiScreenBase {
             } else if (guiButton.id == this.btnPrint.id && this.printer.isEnabled()) {
                 final boolean isPrinting = this.printer.togglePrinting();
                 this.btnPrint.displayString = isPrinting ? this.strOn : this.strOff;
+            } else if (guiButton.id == this.btnEsp.id) {
+                final boolean isEspEnabled = !Configuration.rendering.esp.getValue();
+                Configuration.rendering.esp.setValue(isEspEnabled);
+                ConfigurationManager.save();
+                this.btnEsp.displayString = isEspEnabled ? this.strOn : this.strOff;
+            } else if (guiButton.id == this.btnBridge.id) {
+                final boolean isBridging = !Configuration.printer.autoBridge.getValue();
+                Configuration.printer.autoBridge.setValue(isBridging);
+                ConfigurationManager.save();
+                this.btnBridge.displayString = isBridging ? this.strOn : this.strOff;
             }
         }
     }
@@ -237,7 +261,9 @@ public class GuiSchematicControl extends GuiScreenBase {
         // drawDefaultBackground();
 
         drawCenteredString(this.fontRendererObj, this.strMoveSchematic, this.centerX, this.centerY - 45, 0xFFFFFF);
-        drawCenteredString(this.fontRendererObj, this.strMaterials, 50, this.height - 85, 0xFFFFFF);
+        drawCenteredString(this.fontRendererObj, this.strEsp, 50, this.height - 165, 0xFFFFFF);
+        drawCenteredString(this.fontRendererObj, this.strMaterials, 50, this.height - 125, 0xFFFFFF);
+        drawCenteredString(this.fontRendererObj, this.strBridging, 50, this.height - 85, 0xFFFFFF);
         drawCenteredString(this.fontRendererObj, this.strPrinter, 50, this.height - 45, 0xFFFFFF);
         drawCenteredString(this.fontRendererObj, this.strOperations, this.width - 50, this.height - 120, 0xFFFFFF);
 
