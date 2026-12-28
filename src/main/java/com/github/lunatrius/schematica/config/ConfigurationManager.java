@@ -50,9 +50,15 @@ public final class ConfigurationManager {
 
             for (final Category category : Category.values()) {
                 final JsonObject categoryObj = parentObj.getAsJsonObject(category.getId());
+                if (categoryObj == null) {
+                    continue;
+                }
+
                 final List<Property<?>> properties = Configuration.properties.get(category);
                 for (final Property<?> property : properties) {
-                    property.deserialize(categoryObj);
+                    if (categoryObj.has(property.getKey())) {
+                        property.deserialize(categoryObj);
+                    }
                 }
             }
         }

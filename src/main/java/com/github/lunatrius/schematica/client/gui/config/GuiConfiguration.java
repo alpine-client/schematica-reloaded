@@ -33,6 +33,7 @@ public final class GuiConfiguration extends GuiScreenBase {
     private static final int TINT_COLOR = 0x5F000000;
 
     private Category selectedCategory = Category.GENERAL;
+    private int propertyHeight = PROPERTY_HEIGHT;
     private Map<Integer, Property<?>> propertyMap;
 
     public GuiConfiguration(final GuiScreen guiScreen) {
@@ -61,35 +62,37 @@ public final class GuiConfiguration extends GuiScreenBase {
         final List<Property<?>> properties = Configuration.properties.get(this.selectedCategory);
         final int propertyX = centerX - (totalCategoryLength / 2);
         int propertyY = HEADER_HEIGHT + PROPERTY_PADDING;
+        final int rowHeight = Math.min(PROPERTY_HEIGHT + PROPERTY_PADDING, (this.height - propertyY) / Math.max(1, properties.size()));
+        this.propertyHeight = Math.min(PROPERTY_HEIGHT, rowHeight - 1);
         for (int i = 0; i < properties.size(); i++) {
             final Property<?> property = properties.get(i);
             final int id = categories.length + i;
 
-            final GuiLabel label = new GuiLabel(this.fontRendererObj, id, propertyX + 1, propertyY + 1, PROPERTY_LABEL_WIDTH, PROPERTY_HEIGHT, 0xFFFFFF);
+            final GuiLabel label = new GuiLabel(this.fontRendererObj, id, propertyX + 1, propertyY + 1, PROPERTY_LABEL_WIDTH, this.propertyHeight, 0xFFFFFF);
             label.func_175202_a(property.getTranslationKey());
 
             GuiButton button = null;
             if (property instanceof BooleanProperty) {
-                button = new BooleanButton((BooleanProperty) property, id, propertyX + PROPERTY_LABEL_WIDTH, propertyY, totalCategoryLength - PROPERTY_LABEL_WIDTH - PROPERTY_PADDING, PROPERTY_HEIGHT);
+                button = new BooleanButton((BooleanProperty) property, id, propertyX + PROPERTY_LABEL_WIDTH, propertyY, totalCategoryLength - PROPERTY_LABEL_WIDTH - PROPERTY_PADDING, this.propertyHeight);
             }
             else if (property instanceof IntegerProperty) {
-                button = new IntegerSlider((IntegerProperty) property, id, propertyX + PROPERTY_LABEL_WIDTH, propertyY, totalCategoryLength - PROPERTY_LABEL_WIDTH - PROPERTY_PADDING, PROPERTY_HEIGHT);
+                button = new IntegerSlider((IntegerProperty) property, id, propertyX + PROPERTY_LABEL_WIDTH, propertyY, totalCategoryLength - PROPERTY_LABEL_WIDTH - PROPERTY_PADDING, this.propertyHeight);
             }
             else if (property instanceof DoubleProperty) {
-                button = new DoubleSlider((DoubleProperty) property, id, propertyX + PROPERTY_LABEL_WIDTH, propertyY, totalCategoryLength - PROPERTY_LABEL_WIDTH - PROPERTY_PADDING, PROPERTY_HEIGHT);
+                button = new DoubleSlider((DoubleProperty) property, id, propertyX + PROPERTY_LABEL_WIDTH, propertyY, totalCategoryLength - PROPERTY_LABEL_WIDTH - PROPERTY_PADDING, this.propertyHeight);
             }
             else if (property instanceof DirectoryProperty) {
-                button = new DirectoryButton((DirectoryProperty) property, id, propertyX + PROPERTY_LABEL_WIDTH, propertyY, totalCategoryLength - PROPERTY_LABEL_WIDTH - PROPERTY_PADDING, PROPERTY_HEIGHT, this.fontRendererObj);
+                button = new DirectoryButton((DirectoryProperty) property, id, propertyX + PROPERTY_LABEL_WIDTH, propertyY, totalCategoryLength - PROPERTY_LABEL_WIDTH - PROPERTY_PADDING, this.propertyHeight, this.fontRendererObj);
             }
             else if (property instanceof BlockListProperty) {
-                button = new BlockListButton((BlockListProperty) property, id, propertyX + PROPERTY_LABEL_WIDTH, propertyY, totalCategoryLength - PROPERTY_LABEL_WIDTH - PROPERTY_PADDING, PROPERTY_HEIGHT, this.fontRendererObj);
+                button = new BlockListButton((BlockListProperty) property, id, propertyX + PROPERTY_LABEL_WIDTH, propertyY, totalCategoryLength - PROPERTY_LABEL_WIDTH - PROPERTY_PADDING, this.propertyHeight, this.fontRendererObj);
             }
             else if (property instanceof SwapSlotsProperty) {
-                button = new SwapSlotsButton((SwapSlotsProperty) property, id, propertyX + PROPERTY_LABEL_WIDTH, propertyY, totalCategoryLength - PROPERTY_LABEL_WIDTH - PROPERTY_PADDING, PROPERTY_HEIGHT);
+                button = new SwapSlotsButton((SwapSlotsProperty) property, id, propertyX + PROPERTY_LABEL_WIDTH, propertyY, totalCategoryLength - PROPERTY_LABEL_WIDTH - PROPERTY_PADDING, this.propertyHeight);
             }
 
             if (button != null) {
-                propertyY += PROPERTY_HEIGHT + PROPERTY_PADDING;
+                propertyY += rowHeight;
 
                 this.buttonList.add(button);
                 this.labelList.add(label);
@@ -112,7 +115,7 @@ public final class GuiConfiguration extends GuiScreenBase {
         for (final GuiLabel label : this.labelList) {
             final int labelX = label.field_146162_g, labelY = label.field_146174_h;
             if (mouseX >= labelX && mouseX <= labelX + PROPERTY_LABEL_WIDTH &&
-                mouseY >= labelY && mouseY <= labelY + PROPERTY_HEIGHT) {
+                mouseY >= labelY && mouseY <= labelY + this.propertyHeight) {
                 final Property<?> property = this.propertyMap.get(label.field_175204_i);
                 if (property != null) {
                     final List<String> hoverLines = Lists.newArrayList(

@@ -44,10 +44,12 @@ public class PlacementRegistry {
 
     private final Map<Class<? extends Block>, PlacementData> classPlacementMap = new LinkedHashMap<Class<? extends Block>, PlacementData>();
     private final Map<Block, PlacementData> blockPlacementMap = new HashMap<Block, PlacementData>();
+    private final Map<Block, PlacementData> classPlacementCache = new HashMap<Block, PlacementData>();
     private final Map<Item, PlacementData> itemPlacementMap = new HashMap<Item, PlacementData>();
 
     private void populateMappings() {
         this.classPlacementMap.clear();
+        this.classPlacementCache.clear();
         this.blockPlacementMap.clear();
         this.itemPlacementMap.clear();
 
@@ -302,9 +304,20 @@ public class PlacementRegistry {
             return placementDataBlock;
         }
 
-        for (final Class<? extends Block> clazz : this.classPlacementMap.keySet()) {
-            if (clazz.isInstance(block)) {
-                return this.classPlacementMap.get(clazz);
+        final PlacementData cached = this.classPlacementCache.get(block);
+        if (cached != null || this.classPlacementCache.containsKey(block)) {
+            return cached;
+        }
+
+        final PlacementData placementDataClass = findClassPlacementData(block);
+        this.classPlacementCache.put(block, placementDataClass);
+        return placementDataClass;
+    }
+
+    private PlacementData findClassPlacementData(final Block block) {
+        for (final Map.Entry<Class<? extends Block>, PlacementData> entry : this.classPlacementMap.entrySet()) {
+            if (entry.getKey().isInstance(block)) {
+                return entry.getValue();
             }
         }
 

@@ -97,6 +97,11 @@ public final class Configuration {
                 false, false, false, false, false, true, true, true, true
         });
 
+        public final BooleanProperty destroyExtraBlocks = new BooleanProperty(Names.Config.DESTROY_EXTRA_BLOCKS, false);
+        public final BooleanProperty autoRotate = new BooleanProperty(Names.Config.AUTO_ROTATE, false);
+        public final BooleanProperty autoPosition = new BooleanProperty(Names.Config.AUTO_POSITION, false);
+        public final IntegerProperty maxBlocksPerPass = new IntegerProperty(Names.Config.MAX_BLOCKS_PER_PASS, 4, 1, 20, " blocks");
+
         private Printer() {
             registerPrinter(this.placeInstantly);
             registerPrinter(this.placeAdjacent);
@@ -111,6 +116,11 @@ public final class Configuration {
             registerPrinter(this.changeStateTimeout);
 
             registerPrinter(this.swapSlots);
+
+            registerPrinter(this.destroyExtraBlocks);
+            registerPrinter(this.autoRotate);
+            registerPrinter(this.autoPosition);
+            registerPrinter(this.maxBlocksPerPass);
         }
     }
 

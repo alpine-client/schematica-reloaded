@@ -16,7 +16,7 @@ public class TickHandler {
 
     private final Minecraft minecraft = Minecraft.getMinecraft();
 
-    private int ticks = -1;
+    private int ticks = 0;
 
     private TickHandler() {}
 
@@ -45,10 +45,15 @@ public class TickHandler {
         if (world != null && player != null && schematic != null && schematic.isRendering) {
             this.minecraft.mcProfiler.startSection("printer");
             final SchematicPrinter printer = SchematicPrinter.INSTANCE;
-            if (printer.isEnabled() && printer.isPrinting() && this.ticks-- < 0) {
-                this.ticks = Configuration.printer.placeDelay.getValue();
+            if (printer.isEnabled() && printer.isPrinting()) {
+                printer.tick();
 
-                printer.print(world, player);
+                if (this.ticks > 0) {
+                    this.ticks--;
+                } else {
+                    this.ticks = Configuration.printer.placeDelay.getValue();
+                    printer.print(world, player);
+                }
             }
 
             this.minecraft.mcProfiler.endSection();

@@ -29,7 +29,11 @@ public final class Names {
         public static final String PLACE_INSTANTLY = "placeInstantly";
         public static final String DESTROY_BLOCKS = "destroyBlocks";
         public static final String DESTROY_INSTANTLY = "destroyInstantly";
+        public static final String DESTROY_EXTRA_BLOCKS = "destroyExtraBlocks";
         public static final String PLACE_ADJACENT = "placeAdjacent";
+        public static final String AUTO_ROTATE = "autoRotate";
+        public static final String AUTO_POSITION = "autoPosition";
+        public static final String MAX_BLOCKS_PER_PASS = "maxBlocksPerPass";
         public static final String SWAP_SLOTS = "swapSlot";
 
         public static final String SCHEMATIC_DIRECTORY = "schematicDirectory";

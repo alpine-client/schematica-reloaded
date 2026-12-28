@@ -4,31 +4,31 @@ import com.github.lunatrius.core.util.math.MBlockPos;
 import com.github.lunatrius.schematica.block.state.BlockStateHelper;
 import com.github.lunatrius.schematica.client.printer.nbtsync.NBTSync;
 import com.github.lunatrius.schematica.client.printer.nbtsync.SyncRegistry;
-import com.github.lunatrius.schematica.client.printer.registry.PlacementData;
-import com.github.lunatrius.schematica.client.printer.registry.PlacementRegistry;
 import com.github.lunatrius.schematica.client.util.BlockStateToItemStack;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
 import com.github.lunatrius.schematica.config.Configuration;
 import com.github.lunatrius.schematica.platform.Platform;
-import com.github.lunatrius.schematica.proxy.ClientProxy;
 import com.github.lunatrius.schematica.reference.Constants;
 import com.github.lunatrius.schematica.reference.Reference;
 import com.google.common.collect.ImmutableMap;
 import net.minecraft.block.*;
+import net.minecraft.block.material.Material;
 import net.minecraft.block.properties.IProperty;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.entity.player.InventoryPlayer;
-import net.minecraft.item.ItemBucket;
+import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.play.client.C03PacketPlayer;
 import net.minecraft.network.play.client.C0BPacketEntityAction;
+import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.MathHelper;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
-import net.minecraft.world.World;
 
 import java.util.*;
 
@@ -44,14 +44,21 @@ public class SchematicPrinter {
             .put(BlockFenceGate.class, BlockFenceGate.OPEN)
             .build();
 
+    private static final int MAX_TIMEOUT_DOUBLINGS = 4;
+
     private final Minecraft minecraft = Minecraft.getMinecraft();
 
     private boolean isEnabled = true;
     private boolean isPrinting = false;
 
     private SchematicWorld schematic = null;
-    private byte[][][] timeout = null;
-    private HashMap<BlockPos, Integer> syncBlacklist = new HashMap<BlockPos, Integer>();
+    private int tick = 0;
+    private final Map<BlockPos, Attempt> attempts = new HashMap<BlockPos, Attempt>();
+    private final Map<BlockPos, Integer> syncBlacklist = new HashMap<BlockPos, Integer>();
+
+    private boolean isServerSneaking = false;
+    private boolean isRotated = false;
+    private boolean isRepositioned = false;
 
     public boolean isEnabled() {
         return this.isEnabled;
@@ -85,18 +92,58 @@ public class SchematicPrinter {
     }
 
     public void refresh() {
-        if (this.schematic != null) {
-            this.timeout = new byte[this.schematic.getWidth()][this.schematic.getHeight()][this.schematic.getLength()];
-        } else {
-            this.timeout = null;
-        }
+        this.attempts.clear();
         this.syncBlacklist.clear();
     }
 
+    public void tick() {
+        this.tick++;
+    }
+
     public boolean print(final WorldClient world, final EntityPlayerSP player) {
-        final double dX = ClientProxy.playerPosition.x - this.schematic.position.x;
-        final double dY = ClientProxy.playerPosition.y - this.schematic.position.y;
-        final double dZ = ClientProxy.playerPosition.z - this.schematic.position.z;
+        if (player.movementInput == null) {
+            return false;
+        }
+
+        final List<Task> tasks = findTasks(world, player);
+        if (tasks.isEmpty()) {
+            return true;
+        }
+
+        PlacementPlanner.sort(tasks);
+
+        final int slot = player.inventory.currentItem;
+        final float yaw = player.rotationYaw;
+        final boolean isSneaking = player.movementInput.sneak;
+
+        this.isServerSneaking = player.isSneaking();
+        this.isRotated = false;
+        this.isRepositioned = false;
+        final boolean wasServerSneaking = this.isServerSneaking;
+
+        // The client only checks this for its own player, and has to agree with what the server is told
+        player.movementInput.sneak = true;
+
+        try {
+            return runTasks(world, player, tasks);
+        } finally {
+            player.inventory.currentItem = slot;
+            player.rotationYaw = yaw;
+            player.movementInput.sneak = isSneaking;
+
+            if (this.isRotated) {
+                sendLook(player);
+            }
+            syncSneaking(player, wasServerSneaking);
+        }
+    }
+
+    private List<Task> findTasks(final WorldClient world, final EntityPlayerSP player) {
+        final List<Task> tasks = new ArrayList<Task>();
+
+        final double dX = player.posX - this.schematic.position.x;
+        final double dY = player.posY - this.schematic.position.y;
+        final double dZ = player.posZ - this.schematic.position.z;
         final int x = (int) Math.floor(dX);
         final int y = (int) Math.floor(dY);
         final int z = (int) Math.floor(dZ);
@@ -108,6 +155,12 @@ public class SchematicPrinter {
         final double centerX = dX - 0.5;
         final double centerY = dY - 0.5;
         final double centerZ = dZ - 0.5;
+
+        final double motionX = player.posX - player.lastTickPosX;
+        final double motionY = player.posY - player.lastTickPosY;
+        final double motionZ = player.posZ - player.lastTickPosZ;
+
+        forgetAttempts(world, centerX, centerY, centerZ, reachSq);
 
         final int minX = Math.max(0, x - range);
         final int maxX = Math.min(this.schematic.getWidth() - 1, x + range);
@@ -127,13 +180,8 @@ public class SchematicPrinter {
         }
 
         if (minX > maxX || minY > maxY || minZ > maxZ) {
-            return false;
+            return tasks;
         }
-
-        final int slot = player.inventory.currentItem;
-        final boolean isSneaking = player.isSneaking();
-
-        syncSneaking(player, true);
 
         final EnumFacing facing = player.getHorizontalFacing();
         final boolean isFacingX = facing.getAxis() == EnumFacing.Axis.X;
@@ -148,6 +196,7 @@ public class SchematicPrinter {
         final double centerSide = isFacingX ? centerZ : centerX;
 
         final MBlockPos pos = new MBlockPos();
+        final MBlockPos realPos = new MBlockPos();
         for (int posY = minY; posY <= maxY; posY++) {
             final double layerReachSq = reachSq - (posY - centerY) * (posY - centerY);
 
@@ -163,132 +212,387 @@ public class SchematicPrinter {
 
                 for (int side = sideStep > 0 ? rowMin : rowMax; side >= rowMin && side <= rowMax; side += sideStep) {
                     pos.set(isFacingX ? depth : side, posY, isFacingX ? side : depth);
+                    realPos.set(this.schematic.position.x + pos.x, this.schematic.position.y + pos.y, this.schematic.position.z + pos.z);
 
-                    try {
-                        if (placeBlock(world, player, pos)) {
-                            return syncSlotAndSneaking(player, slot, isSneaking, true);
-                        }
-                    } catch (final Exception e) {
-                        Reference.logger.error("Could not place block!", e);
-                        return syncSlotAndSneaking(player, slot, isSneaking, false);
+                    final Action action = getAction(world, pos, realPos);
+                    if (action == Action.NONE || isTimedOut(pos)) {
+                        continue;
                     }
+
+                    final int urgency = PlacementPlanner.getUrgency(pos.x - centerX, pos.y - centerY, pos.z - centerZ, motionX, motionY, motionZ, reachSq);
+                    tasks.add(createTask(new BlockPos(pos), new BlockPos(realPos), action, urgency));
                 }
             }
         }
 
-        return syncSlotAndSneaking(player, slot, isSneaking, true);
+        return tasks;
     }
 
-    private boolean syncSlotAndSneaking(final EntityPlayerSP player, final int slot, final boolean isSneaking, final boolean success) {
-        player.inventory.currentItem = slot;
-        syncSneaking(player, isSneaking);
-        return success;
+    private Task createTask(final BlockPos pos, final BlockPos realPos, final Action action, final int urgency) {
+        final IBlockState blockState = this.schematic.getBlockState(pos);
+
+        final BuildPhase phase;
+        if (action == Action.BREAK) {
+            phase = BuildPhase.STRUCTURE;
+        } else if (action == Action.INTERACT || action == Action.SYNC) {
+            phase = BuildPhase.INTERACTION;
+        } else {
+            phase = BuildPhase.of(blockState);
+        }
+
+        final Task task = new Task(pos, realPos, action, phase, urgency);
+        final EnumFacing supportSide = action == Action.PLACE ? PlacementValidator.getSupportSide(blockState) : null;
+        if (supportSide != null) {
+            final BlockPos support = pos.offset(supportSide);
+            task.setSupport(support.getX(), support.getY(), support.getZ());
+        }
+        return task;
     }
 
-    private boolean placeBlock(final WorldClient world, final EntityPlayerSP player, final BlockPos pos) {
-        final int x = pos.getX();
-        final int y = pos.getY();
-        final int z = pos.getZ();
-        if (this.timeout[x][y][z] > 0) {
-            this.timeout[x][y][z]--;
+    private boolean runTasks(final WorldClient world, final EntityPlayerSP player, final List<Task> tasks) {
+        int remaining = Configuration.printer.maxBlocksPerPass.getValue();
+        boolean madeProgress = true;
+
+        // Placed blocks can support others, so go through the remaining ones again
+        while (madeProgress) {
+            madeProgress = false;
+
+            for (final Iterator<Task> iterator = tasks.iterator(); iterator.hasNext(); ) {
+                final Task task = iterator.next();
+                if (getAction(world, task.pos, task.realPos) != task.action) {
+                    continue;
+                }
+
+                final boolean hasActed;
+                try {
+                    hasActed = runTask(world, player, task);
+                } catch (final Exception e) {
+                    Reference.logger.error("Could not place block!", e);
+                    addAttempt(task);
+                    return false;
+                }
+
+                if (!hasActed) {
+                    continue;
+                }
+
+                iterator.remove();
+                madeProgress = true;
+
+                if (!isUnlimited(task.action) && --remaining <= 0) {
+                    return true;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private boolean isUnlimited(final Action action) {
+        switch (action) {
+        case SYNC: return false;
+        case BREAK: return Configuration.printer.destroyInstantly.getValue();
+        default: return Configuration.printer.placeInstantly.getValue();
+        }
+    }
+
+    /** @return whether something was sent to the server */
+    private boolean runTask(final WorldClient world, final EntityPlayerSP player, final Task task) {
+        final IBlockState blockState = this.schematic.getBlockState(task.pos);
+        final boolean hasActed;
+
+        switch (task.action) {
+        case SYNC:
+            hasActed = syncTileEntity(world, player, task);
+            break;
+        case INTERACT:
+            hasActed = interact(world, player, task.realPos);
+            break;
+        case STACK_SNOW:
+            hasActed = stackSnowLayers(world, player, task.pos, task.realPos, blockState);
+            break;
+        case BREAK:
+            this.minecraft.playerController.clickBlock(task.realPos, EnumFacing.DOWN);
+            hasActed = true;
+            break;
+        case PLACE:
+            hasActed = placeBlock(world, player, task, blockState);
+            break;
+        default:
             return false;
         }
 
-        final int wx = this.schematic.position.x + x;
-        final int wy = this.schematic.position.y + y;
-        final int wz = this.schematic.position.z + z;
-        final BlockPos realPos = new BlockPos(wx, wy, wz);
+        if (hasActed) {
+            addAttempt(task);
+        }
+        return hasActed;
+    }
 
+    private Action getAction(final WorldClient world, final BlockPos pos, final BlockPos realPos) {
         final IBlockState blockState = this.schematic.getBlockState(pos);
         final IBlockState realBlockState = world.getBlockState(realPos);
         final Block realBlock = realBlockState.getBlock();
 
-        if (BlockStateHelper.areBlockStatesEqual(blockState, realBlockState)) {
-            // TODO: clean up this mess
-            final NBTSync handler = SyncRegistry.INSTANCE.getHandler(realBlock);
-            if (handler != null) {
-                this.timeout[x][y][z] = Configuration.printer.timeout.getValue().byteValue();
-
-                Integer tries = this.syncBlacklist.get(realPos);
-                if (tries == null) {
-                    tries = 0;
-                } else if (tries >= 10) {
-                    return false;
-                }
-
-                Reference.logger.trace("Trying to sync block at {} {}", realPos, tries);
-                final boolean success = handler.execute(player, this.schematic, pos, world, realPos);
-                if (success) {
-                    this.syncBlacklist.put(realPos, tries + 1);
-                }
-
-                return success;
+        if (BlockStateHelper.isSamePlacement(blockState, realBlockState)) {
+            if (Configuration.printer.changeState.getValue() && isInteractRequired(blockState, realBlockState)) {
+                return Action.INTERACT;
             }
 
-            return false;
-        }
-
-        if (Configuration.printer.changeState.getValue() && this.arePropertiesEqual(BlockDirectional.FACING, blockState, realBlockState)) {
-            boolean interactRequired = false;
-
-            for (final Map.Entry<Class<? extends Block>, IProperty<?>> entry : INTERACT_STATE_MAP.entrySet()) {
-                final Class<? extends Block> clazz = entry.getKey();
-                final IProperty<?> prop = entry.getValue();
-                if (this.stateRequiresInteract(clazz, prop, blockState, realBlockState)) {
-                    interactRequired = true;
-                    break;
-                }
-            }
-
-            if (interactRequired) {
-                this.syncSneaking(player, false);
-                final boolean success = this.minecraft.playerController.onPlayerRightClick(player, world, player.getHeldItem(), realPos, EnumFacing.UP, new Vec3(0, 0, 0));
-                if (success) {
-                    this.timeout[x][y][z] = Configuration.printer.changeStateTimeout.getValue().byteValue();
-                    return !Configuration.printer.placeInstantly.getValue();
-                }
-            }
+            return SyncRegistry.INSTANCE.getHandler(realBlock) != null ? Action.SYNC : Action.NONE;
         }
 
         if (needsMoreSnowLayers(blockState, realBlockState)) {
-            if (stackSnowLayers(world, player, pos, realPos, blockState)) {
-                this.timeout[x][y][z] = Configuration.printer.timeout.getValue().byteValue();
+            return Action.STACK_SNOW;
+        }
 
-                return !Configuration.printer.placeInstantly.getValue();
+        final boolean isAir = this.schematic.isAirBlock(pos);
+        if (canBreak(world, realPos, blockState, realBlockState) && (!isAir || Configuration.printer.destroyExtraBlocks.getValue())) {
+            return Action.BREAK;
+        }
+
+        return !isAir && Platform.get().isReplaceable(world, realPos, realBlock) ? Action.PLACE : Action.NONE;
+    }
+
+    private boolean canBreak(final WorldClient world, final BlockPos realPos, final IBlockState blockState, final IBlockState realBlockState) {
+        return Configuration.printer.destroyBlocks.getValue() && this.minecraft.playerController.isInCreativeMode()
+                && !world.isAirBlock(realPos) && !realBlockState.getBlock().getMaterial().isLiquid() && !Platform.get().isModdedFluid(realBlockState.getBlock())
+                && !(blockState.getBlock() instanceof BlockFarmland && realBlockState.getBlock() == Blocks.dirt)
+                && !isPistonHead(blockState) && !isPistonHead(realBlockState);
+    }
+
+    private boolean isPistonHead(final IBlockState blockState) {
+        return blockState.getBlock() instanceof BlockPistonExtension || blockState.getBlock() instanceof BlockPistonMoving;
+    }
+
+    private boolean isInteractRequired(final IBlockState blockState, final IBlockState realBlockState) {
+        final Block realBlock = realBlockState.getBlock();
+        if (PlacementValidator.isUpperHalf(realBlockState) || realBlock.getMaterial() == Material.iron) {
+            return false;
+        }
+
+        for (final Map.Entry<Class<? extends Block>, IProperty<?>> entry : INTERACT_STATE_MAP.entrySet()) {
+            if (stateRequiresInteract(entry.getKey(), entry.getValue(), blockState, realBlockState)) {
+                return true;
             }
+        }
 
+        return false;
+    }
+
+    private boolean interact(final WorldClient world, final EntityPlayerSP player, final BlockPos realPos) {
+        player.movementInput.sneak = false;
+        try {
+            syncSneaking(player, false);
+            final Vec3 hitVec = new Vec3(realPos.getX() + 0.5, realPos.getY() + 0.5, realPos.getZ() + 0.5);
+            this.minecraft.playerController.onPlayerRightClick(player, world, player.getHeldItem(), realPos, EnumFacing.UP, hitVec);
+        } finally {
+            player.movementInput.sneak = true;
+        }
+        return true;
+    }
+
+    private boolean syncTileEntity(final WorldClient world, final EntityPlayerSP player, final Task task) {
+        final NBTSync handler = SyncRegistry.INSTANCE.getHandler(world.getBlockState(task.realPos).getBlock());
+        final Integer previousTries = this.syncBlacklist.get(task.realPos);
+        final int tries = previousTries != null ? previousTries : 0;
+        if (handler == null || tries >= 10) {
             return false;
         }
 
-        if (Configuration.printer.destroyBlocks.getValue() && !world.isAirBlock(realPos) && this.minecraft.playerController.isInCreativeMode()) {
-            this.minecraft.playerController.clickBlock(realPos, EnumFacing.DOWN);
-
-            this.timeout[x][y][z] = Configuration.printer.timeout.getValue().byteValue();
-
-            return !Configuration.printer.destroyInstantly.getValue();
-        }
-
-        if (this.schematic.isAirBlock(pos)) {
+        Reference.logger.trace("Trying to sync block at {} {}", task.realPos, tries);
+        if (!handler.execute(player, this.schematic, task.pos, world, task.realPos)) {
             return false;
         }
 
-        if (!Platform.get().isReplaceable(world, realPos, realBlock)) {
-            return false;
-        }
+        this.syncBlacklist.put(task.realPos, tries + 1);
+        return true;
+    }
 
-        final ItemStack itemStack = BlockStateToItemStack.getItemStack(blockState, new MovingObjectPosition(player), this.schematic, pos, player);
+    private boolean placeBlock(final WorldClient world, final EntityPlayerSP player, final Task task, final IBlockState blockState) {
+        final ItemStack itemStack = BlockStateToItemStack.getItemStack(blockState, new MovingObjectPosition(player), this.schematic, task.pos, player);
         if (itemStack == null || itemStack.getItem() == null) {
             Reference.logger.debug("{} is missing a mapping!", blockState);
             return false;
         }
 
-        if (placeBlock(world, player, realPos, blockState, itemStack)) {
-            this.timeout[x][y][z] = Configuration.printer.timeout.getValue().byteValue();
-
-            return !Configuration.printer.placeInstantly.getValue();
+        if (!this.minecraft.playerController.isInCreativeMode() && getInventorySlotWithItem(player.inventory, itemStack) < 0) {
+            return false;
         }
 
-        return false;
+        if (blockState.getBlock() instanceof BlockFalling && isWaitingForBlockBelow(world, task)) {
+            return false;
+        }
+
+        final float yaw = player.rotationYaw;
+        PlacementValidator.Click click = PlacementValidator.findClick(world, player, task.realPos, blockState, itemStack);
+
+        // Only look in one other direction per pass, to not flood the server
+        if (click == null && Configuration.printer.autoRotate.getValue() && !this.isRotated) {
+            final int directions = blockState.getBlock() instanceof BlockStandingSign ? 16 : 4;
+            for (int i = 0; i < directions && click == null; i++) {
+                player.rotationYaw = MathHelper.wrapAngleTo180_float(i * 360.0f / directions);
+                click = PlacementValidator.findClick(world, player, task.realPos, blockState, itemStack);
+            }
+        }
+
+        if (click == null) {
+            player.rotationYaw = yaw;
+            return placeVerticalBlock(world, player, task, blockState, itemStack);
+        }
+
+        final ItemStack heldStack = holdItem(player, itemStack, click.extraClicks);
+        if (heldStack == null) {
+            player.rotationYaw = yaw;
+            return false;
+        }
+
+        if (player.rotationYaw != yaw) {
+            this.isRotated = true;
+            sendLook(player);
+        }
+
+        clickBlock(world, player, heldStack, click);
+        return true;
+    }
+
+    /** Places blocks that face up or down by telling the server that the player is above or below them. */
+    private boolean placeVerticalBlock(final WorldClient world, final EntityPlayerSP player, final Task task, final IBlockState blockState, final ItemStack itemStack) {
+        if (!Configuration.printer.autoPosition.getValue() || this.isRepositioned || player.ridingEntity != null) {
+            return false;
+        }
+
+        final Block block = blockState.getBlock();
+        if (!(block instanceof BlockDispenser) && !(block instanceof BlockPistonBase)) {
+            return false;
+        }
+
+        final EnumFacing facing = BlockStateHelper.<EnumFacing>getPropertyValue(blockState, "facing");
+        if (facing.getAxis() != EnumFacing.Axis.Y) {
+            return false;
+        }
+
+        final boolean canFall = player.capabilities.disableDamage;
+        if (!canFall && player.fallDistance > 0) {
+            return false;
+        }
+
+        final List<Vec3> path = VantagePoint.findPath(world, player, player.getEyeHeight(), task.realPos, facing, canFall);
+        if (path == null) {
+            return false;
+        }
+
+        final Vec3 start = new Vec3(player.posX, player.posY, player.posZ);
+        final AxisAlignedBB boundingBox = player.getEntityBoundingBox();
+        final Vec3 end = path.get(path.size() - 1);
+
+        try {
+            player.setPosition(end.xCoord, end.yCoord, end.zCoord);
+
+            final PlacementValidator.Click click = PlacementValidator.findClick(world, player, task.realPos, blockState, itemStack);
+            final ItemStack heldStack = click != null ? holdItem(player, itemStack, click.extraClicks) : null;
+            if (heldStack == null) {
+                return false;
+            }
+
+            this.isRepositioned = true;
+
+            // The server doesn't let sneaking players move over edges
+            syncSneaking(player, false);
+            for (final Vec3 position : path) {
+                sendPosition(player, position, false);
+            }
+
+            try {
+                clickBlock(world, player, heldStack, click);
+            } finally {
+                syncSneaking(player, false);
+                for (int i = path.size() - 2; i >= 0; i--) {
+                    sendPosition(player, path.get(i), false);
+                }
+                sendPosition(player, start, player.onGround);
+            }
+            return true;
+        } finally {
+            player.posX = start.xCoord;
+            player.posY = start.yCoord;
+            player.posZ = start.zCoord;
+            player.setEntityBoundingBox(boundingBox);
+        }
+    }
+
+    private ItemStack holdItem(final EntityPlayerSP player, final ItemStack itemStack, final int extraClicks) {
+        if (!swapToItem(player.inventory, itemStack)) {
+            return null;
+        }
+
+        final ItemStack heldStack = player.getCurrentEquippedItem();
+        if (heldStack == null || !heldStack.isItemEqual(itemStack) || heldStack.stackSize <= 0) {
+            return null;
+        }
+
+        return this.minecraft.playerController.isInCreativeMode() || heldStack.stackSize > extraClicks ? heldStack : null;
+    }
+
+    private boolean isWaitingForBlockBelow(final WorldClient world, final Task task) {
+        final BlockPos below = task.pos.down();
+        return below.getY() >= 0 && !this.schematic.isAirBlock(below)
+                && !BlockStateHelper.isSamePlacement(this.schematic.getBlockState(below), world.getBlockState(task.realPos.down()));
+    }
+
+    private void clickBlock(final WorldClient world, final EntityPlayerSP player, final ItemStack heldStack, final PlacementValidator.Click click) {
+        final Vec3 hitVec = click.getHitVec();
+        syncSneaking(player, true);
+
+        for (int i = 0; i <= click.extraClicks; i++) {
+            if (!Platform.get().canRightClickBlock(player, world, click.pos, click.side, hitVec)
+                    || !this.minecraft.playerController.onPlayerRightClick(player, world, heldStack, click.pos, click.side, hitVec)) {
+                break;
+            }
+            player.swingItem();
+        }
+
+        if (heldStack.stackSize == 0) {
+            player.inventory.mainInventory[player.inventory.currentItem] = null;
+        }
+    }
+
+    private boolean isTimedOut(final BlockPos pos) {
+        final Attempt attempt = this.attempts.get(pos);
+        return attempt != null && this.tick < attempt.nextTick;
+    }
+
+    private void addAttempt(final Task task) {
+        Attempt attempt = this.attempts.get(task.pos);
+        if (attempt == null) {
+            attempt = new Attempt();
+            this.attempts.put(task.pos, attempt);
+        }
+
+        // Repeaters can need multiple clicks, so only slow down after them
+        final boolean isInteraction = task.action == Action.INTERACT;
+        final int timeout = (isInteraction ? Configuration.printer.changeStateTimeout : Configuration.printer.timeout).getValue();
+        final int failures = Math.max(0, attempt.count - (isInteraction ? 3 : 0));
+        attempt.nextTick = this.tick + (Math.max(1, timeout) << Math.min(failures, MAX_TIMEOUT_DOUBLINGS));
+        attempt.count++;
+    }
+
+    /** Only once the timeout is over, as the server might still undo what the client already shows. */
+    private void forgetAttempts(final WorldClient world, final double centerX, final double centerY, final double centerZ, final double reachSq) {
+        for (final Iterator<Map.Entry<BlockPos, Attempt>> iterator = this.attempts.entrySet().iterator(); iterator.hasNext(); ) {
+            final Map.Entry<BlockPos, Attempt> entry = iterator.next();
+            if (this.tick < entry.getValue().nextTick) {
+                continue;
+            }
+
+            final BlockPos pos = entry.getKey();
+            final double x = pos.getX() - centerX;
+            final double y = pos.getY() - centerY;
+            final double z = pos.getZ() - centerZ;
+            final Action action = getAction(world, pos, pos.add(this.schematic.position.x, this.schematic.position.y, this.schematic.position.z));
+            if (x * x + y * y + z * z > reachSq || action == Action.NONE || action == Action.SYNC) {
+                iterator.remove();
+            }
+        }
     }
 
     private boolean needsMoreSnowLayers(final IBlockState blockState, final IBlockState realBlockState) {
@@ -304,6 +608,7 @@ public class SchematicPrinter {
 
         final ItemStack heldStack = player.getCurrentEquippedItem();
         boolean stacked = false;
+        syncSneaking(player, true);
 
         IBlockState realBlockState = world.getBlockState(realPos);
         while (heldStack != null && heldStack.stackSize > 0 && needsMoreSnowLayers(blockState, realBlockState)) {
@@ -337,131 +642,21 @@ public class SchematicPrinter {
         return stacked;
     }
 
-    private boolean isSolid(final World world, final BlockPos pos, final EnumFacing side) {
-        final BlockPos offset = pos.offset(side);
-
-        final IBlockState blockState = world.getBlockState(offset);
-        final Block block = blockState.getBlock();
-
-        if (block == null) {
-            return false;
-        }
-
-        if (Platform.get().isAir(world, offset, block)) {
-            return false;
-        }
-
-        if (Platform.get().isModdedFluid(block)) {
-            return false;
-        }
-
-        return !Platform.get().isReplaceable(world, offset, block);
-    }
-
-    private List<EnumFacing> getSolidSides(final World world, final BlockPos pos) {
-        if (!Configuration.printer.placeAdjacent.getValue()) {
-            return Arrays.asList(EnumFacing.values());
-        }
-
-        final List<EnumFacing> list = new ArrayList<EnumFacing>();
-
-        for (final EnumFacing side : EnumFacing.values()) {
-            if (isSolid(world, pos, side)) {
-                list.add(side);
-            }
-        }
-
-        return list;
-    }
-
-    private boolean placeBlock(final WorldClient world, final EntityPlayerSP player, final BlockPos pos, final IBlockState blockState, final ItemStack itemStack) {
-        if (itemStack.getItem() instanceof ItemBucket) {
-            return false;
-        }
-
-        final PlacementData data = PlacementRegistry.INSTANCE.getPlacementData(blockState, itemStack);
-        if (data != null && !data.isValidPlayerFacing(blockState, player, pos, world)) {
-            return false;
-        }
-
-        final List<EnumFacing> solidSides = getSolidSides(world, pos);
-
-        if (solidSides.isEmpty()) {
-            return false;
-        }
-
-        final EnumFacing direction;
-        final float offsetX;
-        final float offsetY;
-        final float offsetZ;
-        final int extraClicks;
-
-        if (data != null) {
-            final List<EnumFacing> validDirections = data.getValidBlockFacings(solidSides, blockState);
-            if (validDirections.isEmpty()) {
-                return false;
-            }
-
-            direction = validDirections.get(0);
-            offsetX = data.getOffsetX(blockState);
-            offsetY = data.getOffsetY(blockState);
-            offsetZ = data.getOffsetZ(blockState);
-            extraClicks = data.getExtraClicks(blockState);
-        } else {
-            direction = solidSides.get(0);
-            offsetX = 0.5f;
-            offsetY = 0.5f;
-            offsetZ = 0.5f;
-            extraClicks = 0;
-        }
-
-        if (!swapToItem(player.inventory, itemStack)) {
-            return false;
-        }
-
-        return placeBlock(world, player, pos, direction, offsetX, offsetY, offsetZ, extraClicks);
-    }
-
-    private boolean placeBlock(final WorldClient world, final EntityPlayerSP player, final BlockPos pos, final EnumFacing direction, final float offsetX, final float offsetY, final float offsetZ, final int extraClicks) {
-        final ItemStack itemStack = player.getCurrentEquippedItem();
-        boolean success = false;
-
-        if (!this.minecraft.playerController.isInCreativeMode() && itemStack != null && itemStack.stackSize <= extraClicks) {
-            return false;
-        }
-
-        final BlockPos offset = pos.offset(direction);
-        final EnumFacing side = direction.getOpposite();
-        final Vec3 hitVec = new Vec3(offset.getX() + offsetX, offset.getY() + offsetY, offset.getZ() + offsetZ);
-
-        success = placeBlock(world, player, itemStack, offset, side, hitVec);
-        for (int i = 0; success && i < extraClicks; i++) {
-            success = placeBlock(world, player, itemStack, offset, side, hitVec);
-        }
-
-        if (itemStack != null && itemStack.stackSize == 0 && success) {
-            player.inventory.mainInventory[player.inventory.currentItem] = null;
-        }
-
-        return success;
-    }
-
-    private boolean placeBlock(final WorldClient world, final EntityPlayerSP player, final ItemStack itemStack, final BlockPos pos, final EnumFacing side, final Vec3 hitVec) {
-        if (!Platform.get().canRightClickBlock(player, world, pos, side, hitVec)) {
-            return false;
-        }
-
-        final BlockPos actualPos = Configuration.printer.placeAdjacent.getValue() ? pos : pos.offset(side);
-        final boolean result = this.minecraft.playerController.onPlayerRightClick(player, world, itemStack, actualPos, side, hitVec);
-        if (result) {
-            player.swingItem();
-        }
-        return result;
-    }
-
     private void syncSneaking(final EntityPlayerSP player, final boolean isSneaking) {
-        player.setSneaking(isSneaking);
+        if (this.isServerSneaking == isSneaking) {
+            return;
+        }
+
+        this.isServerSneaking = isSneaking;
         player.sendQueue.addToSendQueue(new C0BPacketEntityAction(player, isSneaking ? C0BPacketEntityAction.Action.START_SNEAKING : C0BPacketEntityAction.Action.STOP_SNEAKING));
+    }
+
+    private void sendLook(final EntityPlayerSP player) {
+        player.sendQueue.addToSendQueue(new C03PacketPlayer.C05PacketPlayerLook(player.rotationYaw, player.rotationPitch, player.onGround));
+    }
+
+    private void sendPosition(final EntityPlayerSP player, final Vec3 position, final boolean isOnGround) {
+        player.sendQueue.addToSendQueue(new C03PacketPlayer.C04PacketPlayerPosition(position.xCoord, position.yCoord, position.zCoord, isOnGround));
     }
 
     private boolean swapToItem(final InventoryPlayer inventory, final ItemStack itemStack) {
@@ -528,11 +723,6 @@ public class SchematicPrinter {
         return false;
     }
 
-    private <T extends Comparable<T>> boolean arePropertiesEqual(final IProperty<T> property, final IBlockState main, final IBlockState state) {
-        final T mainVal = this.getValue(property, main), stateVal = this.getValue(property, state);
-        return mainVal != null && mainVal == stateVal;
-    }
-
     private <T extends Comparable<T>> boolean arePropertiesNotEqual(final IProperty<T> property, final IBlockState main, final IBlockState state) {
         final T mainVal = this.getValue(property, main), stateVal = this.getValue(property, state);
         return mainVal != null && mainVal != stateVal;
@@ -544,5 +734,32 @@ public class SchematicPrinter {
             val = state.getValue(property);
         }
         return val;
+    }
+
+    private enum Action {
+        NONE,
+        SYNC,
+        INTERACT,
+        STACK_SNOW,
+        BREAK,
+        PLACE
+    }
+
+    private static final class Task extends PlacementPlanner.Candidate {
+        private final BlockPos pos;
+        private final BlockPos realPos;
+        private final Action action;
+
+        private Task(final BlockPos pos, final BlockPos realPos, final Action action, final BuildPhase phase, final int urgency) {
+            super(pos.getX(), pos.getY(), pos.getZ(), phase.ordinal(), urgency);
+            this.pos = pos;
+            this.realPos = realPos;
+            this.action = action;
+        }
+    }
+
+    private static final class Attempt {
+        private int nextTick;
+        private int count;
     }
 }
