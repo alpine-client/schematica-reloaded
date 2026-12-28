@@ -1,6 +1,5 @@
 package com.github.lunatrius.schematica.client.printer;
 
-import com.github.lunatrius.core.util.math.BlockPosHelper;
 import com.github.lunatrius.core.util.math.MBlockPos;
 import com.github.lunatrius.schematica.block.state.BlockStateHelper;
 import com.github.lunatrius.schematica.client.printer.nbtsync.NBTSync;
@@ -103,12 +102,29 @@ public class SchematicPrinter {
         final int z = (int) Math.floor(dZ);
         final int range = Configuration.printer.placeDistance.getValue();
 
+        final double reach = this.minecraft.playerController.getBlockReachDistance() - 0.1;
+        final double reachSq = reach * reach;
+
+        final double centerX = dX - 0.5;
+        final double centerY = dY - 0.5;
+        final double centerZ = dZ - 0.5;
+
         final int minX = Math.max(0, x - range);
         final int maxX = Math.min(this.schematic.getWidth() - 1, x + range);
-        int minY = Math.max(0, y - range);
-        int maxY = Math.min(this.schematic.getHeight() - 1, y + range);
+        int minY = Math.max(Math.max(0, y - range), (int) Math.ceil(centerY - reach));
+        int maxY = Math.min(Math.min(this.schematic.getHeight() - 1, y + range), (int) Math.floor(centerY + reach));
         final int minZ = Math.max(0, z - range);
         final int maxZ = Math.min(this.schematic.getLength() - 1, z + range);
+
+        switch (this.schematic.layerMode) {
+        case ALL: break;
+        case SINGLE_LAYER:
+            minY = Math.max(minY, this.schematic.renderingLayer);
+            // fall through
+        case ALL_BELOW:
+            maxY = Math.min(maxY, this.schematic.renderingLayer);
+            break;
+        }
 
         if (minX > maxX || minY > maxY || minZ > maxZ) {
             return false;
@@ -117,38 +133,46 @@ public class SchematicPrinter {
         final int slot = player.inventory.currentItem;
         final boolean isSneaking = player.isSneaking();
 
-        switch (schematic.layerMode) {
-        case ALL: break;
-        case SINGLE_LAYER:
-            if (schematic.renderingLayer > maxY) {
-                return false;
-            }
-            maxY = schematic.renderingLayer;
-            // fall through
-        case ALL_BELOW:
-            if (schematic.renderingLayer < minY) {
-                return false;
-            }
-            maxY = schematic.renderingLayer;
-            break;
-        }
-
         syncSneaking(player, true);
 
-        final double blockReachDistance = this.minecraft.playerController.getBlockReachDistance() - 0.1;
-        final double blockReachDistanceSq = blockReachDistance * blockReachDistance;
-        for (final MBlockPos pos : BlockPosHelper.getAllInBoxXZY(minX, minY, minZ, maxX, maxY, maxZ)) {
-            if (pos.distanceSqToCenter(dX, dY, dZ) > blockReachDistanceSq) {
-                continue;
-            }
+        final EnumFacing facing = player.getHorizontalFacing();
+        final boolean isFacingX = facing.getAxis() == EnumFacing.Axis.X;
+        final int depthStep = -facing.getAxisDirection().getOffset();
+        final int sideStep = facing.rotateY().getAxisDirection().getOffset();
 
-            try {
-                if (placeBlock(world, player, pos)) {
-                    return syncSlotAndSneaking(player, slot, isSneaking, true);
+        final int minDepth = isFacingX ? minX : minZ;
+        final int maxDepth = isFacingX ? maxX : maxZ;
+        final double centerDepth = isFacingX ? centerX : centerZ;
+        final int minSide = isFacingX ? minZ : minX;
+        final int maxSide = isFacingX ? maxZ : maxX;
+        final double centerSide = isFacingX ? centerZ : centerX;
+
+        final MBlockPos pos = new MBlockPos();
+        for (int posY = minY; posY <= maxY; posY++) {
+            final double layerReachSq = reachSq - (posY - centerY) * (posY - centerY);
+
+            for (int depth = depthStep > 0 ? minDepth : maxDepth; depth >= minDepth && depth <= maxDepth; depth += depthStep) {
+                final double rowReachSq = layerReachSq - (depth - centerDepth) * (depth - centerDepth);
+                if (rowReachSq < 0) {
+                    continue;
                 }
-            } catch (final Exception e) {
-                Reference.logger.error("Could not place block!", e);
-                return syncSlotAndSneaking(player, slot, isSneaking, false);
+
+                final double rowReach = Math.sqrt(rowReachSq);
+                final int rowMin = Math.max(minSide, (int) Math.ceil(centerSide - rowReach));
+                final int rowMax = Math.min(maxSide, (int) Math.floor(centerSide + rowReach));
+
+                for (int side = sideStep > 0 ? rowMin : rowMax; side >= rowMin && side <= rowMax; side += sideStep) {
+                    pos.set(isFacingX ? depth : side, posY, isFacingX ? side : depth);
+
+                    try {
+                        if (placeBlock(world, player, pos)) {
+                            return syncSlotAndSneaking(player, slot, isSneaking, true);
+                        }
+                    } catch (final Exception e) {
+                        Reference.logger.error("Could not place block!", e);
+                        return syncSlotAndSneaking(player, slot, isSneaking, false);
+                    }
+                }
             }
         }
 
