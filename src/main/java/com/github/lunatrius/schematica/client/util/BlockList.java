@@ -1,17 +1,16 @@
 package com.github.lunatrius.schematica.client.util;
 
-import com.github.lunatrius.core.entity.EntityHelper;
 import com.github.lunatrius.core.util.math.BlockPosHelper;
 import com.github.lunatrius.core.util.math.MBlockPos;
 import com.github.lunatrius.schematica.block.state.BlockStateHelper;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
-import com.github.lunatrius.schematica.platform.Platform;
 import com.github.lunatrius.schematica.reference.Reference;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockDoor;
 import net.minecraft.block.BlockSlab;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.BlockPos;
@@ -53,13 +52,7 @@ public class BlockList {
             final IBlockState mcBlockState = mcWorld.getBlockState(mcPos);
             final boolean isPlaced = BlockStateHelper.areBlockStatesEqual(blockState, mcBlockState);
 
-            ItemStack stack = null;
-
-            try {
-                stack = Platform.get().getPickBlock(blockState, rtr, world, pos, player);
-            } catch (final Exception e) {
-                Reference.logger.warn("Could not get the pick block for: {}", blockState, e);
-            }
+            final ItemStack stack = BlockStateToItemStack.getItemStack(blockState, rtr, world, pos, player);
 
             // TODO: can this be ported to 1.8.9?
 //            if (block instanceof IFluidBlock || block instanceof BlockLiquid) {
@@ -73,7 +66,7 @@ public class BlockList {
 //                }
 //            }
 
-            if (stack == null || stack.getItem() == null) {
+            if (stack == null) {
                 Reference.logger.warn("Could not find the item for: {}", blockState);
                 continue;
             }
@@ -98,16 +91,27 @@ public class BlockList {
             if (player.capabilities.isCreativeMode) {
                 wrappedItemStack.inventory = -1;
             } else {
-                wrappedItemStack.inventory = EntityHelper.getItemCountInInventory(player.inventory, wrappedItemStack.itemStack.getItem(), wrappedItemStack.itemStack.getItemDamage());
+                wrappedItemStack.inventory = getItemCountInInventory(player.inventory, wrappedItemStack.itemStack);
             }
         }
 
         return blockList;
     }
 
+    private int getItemCountInInventory(final InventoryPlayer inventory, final ItemStack itemStack) {
+        int count = 0;
+        for (int slot = 0; slot < inventory.getSizeInventory(); slot++) {
+            final ItemStack other = inventory.getStackInSlot(slot);
+            if (other != null && BannerHelper.isSameItem(other, itemStack)) {
+                count += other.stackSize;
+            }
+        }
+        return count;
+    }
+
     private WrappedItemStack findOrCreateWrappedItemStackFor(final List<WrappedItemStack> blockList, final ItemStack itemStack) {
         for (final WrappedItemStack wrappedItemStack : blockList) {
-            if (wrappedItemStack.itemStack.isItemEqual(itemStack)) {
+            if (BannerHelper.isSameItem(wrappedItemStack.itemStack, itemStack)) {
                 return wrappedItemStack;
             }
         }

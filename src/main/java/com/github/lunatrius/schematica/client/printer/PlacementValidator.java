@@ -11,6 +11,7 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
+import net.minecraft.item.ItemBanner;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemBucket;
 import net.minecraft.item.ItemRedstone;
@@ -55,6 +56,16 @@ public final class PlacementValidator {
                 || block instanceof BlockDoublePlant && blockState.getValue(BlockDoublePlant.HALF) == BlockDoublePlant.EnumBlockHalf.UPPER;
     }
 
+    /** Whether the block can be placed on the floor in 16 directions. */
+    private static boolean isRotatable(final Block block) {
+        return block instanceof BlockStandingSign || block instanceof BlockBanner.BlockBannerStanding;
+    }
+
+    /** The number of evenly spaced directions the player might have to look in to place the block. */
+    public static int getDirectionCount(final IBlockState blockState) {
+        return isRotatable(blockState.getBlock()) ? 16 : 4;
+    }
+
     /** The side of the neighbor that the block can't exist without, null if there is none. */
     public static EnumFacing getSupportSide(final IBlockState blockState) {
         final EnumFacing cached = SUPPORT_SIDES.get(blockState);
@@ -75,7 +86,7 @@ public final class PlacementValidator {
         }
 
         if (block instanceof BlockTorch || block instanceof BlockButton || block instanceof BlockLadder || block instanceof BlockTrapDoor
-                || block instanceof BlockTripWireHook || block instanceof BlockWallSign || block instanceof BlockCocoa) {
+                || block instanceof BlockTripWireHook || block instanceof BlockWallSign || block instanceof BlockBanner.BlockBannerHanging || block instanceof BlockCocoa) {
             final IProperty<?> property = BlockStateHelper.getProperty(blockState, "facing");
             final Object facing = property != null ? blockState.getValue(property) : null;
             if (!(facing instanceof EnumFacing)) {
@@ -87,7 +98,7 @@ public final class PlacementValidator {
 
         if (block instanceof BlockRedstoneWire || block instanceof BlockRedstoneDiode || block instanceof BlockBasePressurePlate
                 || block instanceof BlockRailBase || block instanceof BlockDoor || block instanceof BlockFenceGate || block instanceof BlockPumpkin
-                || block instanceof BlockStandingSign || block instanceof BlockFalling || block instanceof BlockBush || block instanceof BlockCarpet
+                || isRotatable(block) || block instanceof BlockFalling || block instanceof BlockBush || block instanceof BlockCarpet
                 || block instanceof BlockSnow || block instanceof BlockCactus || block instanceof BlockReed || block instanceof BlockCake) {
             return EnumFacing.DOWN;
         }
@@ -204,7 +215,7 @@ public final class PlacementValidator {
     }
 
     private static boolean needsFloor(final IBlockState target) {
-        return target.getBlock() instanceof BlockDoor || target.getBlock() instanceof BlockStandingSign
+        return target.getBlock() instanceof BlockDoor || isRotatable(target.getBlock())
                 || target.getBlock() instanceof BlockCrops || target.getBlock() instanceof BlockStem || target.getBlock() instanceof BlockNetherWart;
     }
 
@@ -282,6 +293,12 @@ public final class PlacementValidator {
 
         if (!world.canBlockBePlaced(block, pos, false, click.side, null, itemStack)) {
             return false;
+        }
+
+        // The item chooses between the standing and wall banner by itself, and only accepts solid materials.
+        // There's no block to click yet when bridging
+        if (itemStack.getItem() instanceof ItemBanner) {
+            return !isSolid(world, click.pos) || world.getBlockState(click.pos).getBlock().getMaterial().isSolid();
         }
 
         // The facing of chests is only set after placing them, and snow gets its layers from more clicks

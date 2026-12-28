@@ -18,7 +18,6 @@ import net.minecraft.block.BlockQuartz;
 import net.minecraft.block.BlockRotatedPillar;
 import net.minecraft.block.BlockSlab;
 import net.minecraft.block.BlockStairs;
-import net.minecraft.block.BlockStandingSign;
 import net.minecraft.block.BlockTorch;
 import net.minecraft.block.BlockTrapDoor;
 import net.minecraft.block.properties.IProperty;
@@ -77,8 +76,8 @@ public class PlacementRegistry {
             final BlockLever.EnumOrientation value = blockState.getValue(BlockLever.FACING);
             return !value.getFacing().getAxis().isVertical() || BlockLever.EnumOrientation.forFacings(value.getFacing(), player.getHorizontalFacing()) == value;
         };
-        final IValidPlayerFacing playerFacingStandingSign = (final IBlockState blockState, final EntityPlayer player, final BlockPos pos, final World world) -> {
-            final int value = blockState.getValue(BlockStandingSign.ROTATION);
+        final IValidPlayerFacing playerFacingRotation = (final IBlockState blockState, final EntityPlayer player, final BlockPos pos, final World world) -> {
+            final int value = BlockStateHelper.<Integer>getPropertyValue(blockState, "rotation");
             final int facing = MathHelper.floor_float((player.rotationYaw + 180.0F) * 16.0F / 360.0F + 0.5F) & 15;
             return value == facing;
         };
@@ -248,8 +247,10 @@ public class PlacementRegistry {
         addPlacementMapping(Blocks.lever, new PlacementData(playerFacingLever, blockFacingLever));
         addPlacementMapping(Blocks.quartz_block, new PlacementData(blockFacingQuartz));
 //        addPlacementMapping(Blocks.REPEATING_COMMAND_BLOCK, new PlacementData(playerFacingEntityOpposite));
-        addPlacementMapping(Blocks.standing_sign, new PlacementData(playerFacingStandingSign));
+        addPlacementMapping(Blocks.standing_banner, new PlacementData(playerFacingRotation));
+        addPlacementMapping(Blocks.standing_sign, new PlacementData(playerFacingRotation));
         addPlacementMapping(Blocks.tripwire_hook, new PlacementData(blockFacingOpposite));
+        addPlacementMapping(Blocks.wall_banner, new PlacementData(blockFacingOpposite));
         addPlacementMapping(Blocks.wall_sign, new PlacementData(blockFacingOpposite));
 
         addPlacementMapping(Items.comparator, new PlacementData(playerFacingEntityOpposite));
@@ -261,8 +262,6 @@ public class PlacementRegistry {
         addPlacementMapping(Blocks.piston_head, new PlacementData(playerFacingIgnore));
         addPlacementMapping(Blocks.portal, new PlacementData(playerFacingIgnore));
         addPlacementMapping(Blocks.skull, new PlacementData(playerFacingIgnore));
-        addPlacementMapping(Blocks.standing_banner, new PlacementData(playerFacingIgnore));
-        addPlacementMapping(Blocks.wall_banner, new PlacementData(playerFacingIgnore));
     }
 
     private PlacementData addPlacementMapping(final Class<? extends Block> clazz, final PlacementData data) {

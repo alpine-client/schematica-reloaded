@@ -4,6 +4,7 @@ import com.github.lunatrius.core.util.math.MBlockPos;
 import com.github.lunatrius.schematica.block.state.BlockStateHelper;
 import com.github.lunatrius.schematica.client.printer.nbtsync.NBTSync;
 import com.github.lunatrius.schematica.client.printer.nbtsync.SyncRegistry;
+import com.github.lunatrius.schematica.client.util.BannerHelper;
 import com.github.lunatrius.schematica.client.util.BlockStateToItemStack;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
 import com.github.lunatrius.schematica.config.Configuration;
@@ -453,7 +454,7 @@ public class SchematicPrinter {
 
         // Only look in one other direction per pass, to not flood the server
         if (click == null && Configuration.printer.autoRotate.getValue() && !this.isRotated) {
-            final int directions = blockState.getBlock() instanceof BlockStandingSign ? 16 : 4;
+            final int directions = PlacementValidator.getDirectionCount(blockState);
             for (int i = 0; i < directions && click == null; i++) {
                 player.rotationYaw = MathHelper.wrapAngleTo180_float(i * 360.0f / directions);
                 click = PlacementValidator.findClick(world, player, task.realPos, blockState, itemStack);
@@ -607,7 +608,7 @@ public class SchematicPrinter {
 
         if (Configuration.printer.autoRotate.getValue()) {
             final float yaw = player.rotationYaw;
-            final int directions = blockState.getBlock() instanceof BlockStandingSign ? 16 : 4;
+            final int directions = PlacementValidator.getDirectionCount(blockState);
             for (int i = 0; i < directions; i++) {
                 player.rotationYaw = MathHelper.wrapAngleTo180_float(i * 360.0f / directions);
                 sides.addAll(PlacementValidator.getPlaceableSides(world, player, task.realPos, blockState, itemStack));
@@ -787,7 +788,7 @@ public class SchematicPrinter {
         }
 
         final ItemStack heldStack = player.getCurrentEquippedItem();
-        if (heldStack == null || !heldStack.isItemEqual(itemStack) || heldStack.stackSize <= 0) {
+        if (heldStack == null || !BannerHelper.isSameItem(heldStack, itemStack) || heldStack.stackSize <= 0) {
             return null;
         }
 
@@ -960,7 +961,7 @@ public class SchematicPrinter {
     private int getInventorySlotWithItem(final InventoryPlayer inventory, final ItemStack itemStack) {
         for (int i = 0; i < inventory.mainInventory.length; i++) {
             ItemStack other = inventory.mainInventory[i];
-            if (other != null && other.isItemEqual(itemStack)) {
+            if (other != null && BannerHelper.isSameItem(other, itemStack)) {
                 return i;
             }
         }
