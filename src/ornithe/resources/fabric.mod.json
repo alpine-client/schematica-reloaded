@@ -35,11 +35,11 @@
   "depends": {
     "fabricloader": ">=0.18.0",
     "minecraft": "${minecraftVersion}",
-    "osl-commands": ">=0.2.2",
+    "osl-commands": ">=0.2.1",
     "osl-core": ">=0.13.0",
     "osl-entrypoints": ">=0.6.0",
     "osl-keybinds": ">=0.3.0",
-    "osl-lifecycle-events": ">=0.8.0",
+    "osl-lifecycle-events": ">=0.7.0",
     "osl-networking": ">=0.12.0",
     "osl-resource-loader": ">=0.12.0"
   }
